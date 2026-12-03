@@ -1,5 +1,5 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -7,13 +7,13 @@ export default defineConfig({
   server: {
     proxy: {
       '/actuator': {
-        target: "http://localhost:8080",
-        changeOrigin: true
+        target: 'http://localhost:8080',
+        changeOrigin: true,
       },
       '/api': {
-        target: "http://localhost:8080",
-        changeOrigin: true
-      }
-    }
-  }
-})
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
+    },
+  },
+});

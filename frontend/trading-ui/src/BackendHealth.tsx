@@ -32,5 +32,9 @@ export function BackendHealth() {
     return () => controller.abort();
   }, []);
 
-  return <div>Backend status: <strong>{status}</strong></div>;
+  return (
+    <div>
+      Backend status: <strong>{status}</strong>
+    </div>
+  );
 }
