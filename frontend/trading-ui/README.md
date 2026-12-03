@@ -4,7 +4,7 @@ Web client for the **Trading Platform**: a paper-trading stock exchange. Traders
 
 <!-- TODO: add a screenshot or GIF here once the first real screen exists -->
 
-> **Status:** <!-- TODO: e.g. "Week 1: project setup, backend health check" -->
+> **Status:** <!-- "Week 1: project setup, backend health check" -->
 
 ---
 
@@ -41,10 +41,10 @@ npm run dev
 
 The app runs on <http://localhost:5173>. During development, Vite proxies backend calls, so components never hardcode the backend URL.
 
-| Path | Proxied to |
-| --- | --- |
+| Path        | Proxied to              |
+|-------------|-------------------------|
 | `/actuator` | `http://localhost:8080` |
-| <!-- TODO: /api --> | `http://localhost:8080` |
+| `/api`      | `http://localhost:8080` |
 
 ---
 
