@@ -68,12 +68,12 @@ Health check: <http://localhost:8080/actuator/health>
 
 ## Configuration
 
-| Variable | Default (local) | Description |
-| --- | --- | --- |
-| <!-- TODO: e.g. DB_URL --> | <!-- TODO --> | <!-- TODO --> |
-| <!-- TODO: e.g. DB_USERNAME --> | <!-- TODO --> | <!-- TODO --> |
-| <!-- TODO: e.g. DB_PASSWORD --> | <!-- TODO --> | <!-- TODO --> |
-| `SERVER_PORT` | `8080` | HTTP port |
+| Variable                        | Default (local) | Description   |
+|---------------------------------|-----------------|---------------|
+| <!-- TODO: e.g. DB_URL -->      | <!-- TODO -->   | <!-- TODO --> |
+| <!-- TODO: e.g. DB_USERNAME --> | <!-- TODO -->   | <!-- TODO --> |
+| <!-- TODO: e.g. DB_PASSWORD --> | <!-- TODO -->   | <!-- TODO --> |
+| `SERVER_PORT`                   | `8080`          | HTTP port     |
 
 Local defaults are for development only. Real environments must provide their own values.
 
@@ -95,12 +95,12 @@ Local defaults are for development only. Real environments must provide their ow
 ./gradlew test
 ```
 
-| Type | What it covers | Where |
-| --- | --- | --- |
-| Unit | Domain rules (balancing, matching) | <!-- TODO --> |
-| Integration | Real Postgres via Testcontainers | <!-- TODO --> |
+| Type             | What it covers                                                       | Where         |
+|------------------|----------------------------------------------------------------------|---------------|
+| Unit             | Domain rules (balancing, matching)                                   | <!-- TODO --> |
+| Integration      | Real Postgres via Testcontainers                                     | <!-- TODO --> |
 | Module structure | `ApplicationModules.verify()`: no module touches another's internals | <!-- TODO --> |
-| Property-based | <!-- TODO: e.g. money and shares are never created or lost --> | <!-- TODO --> |
+| Property-based   | <!-- TODO: e.g. money and shares are never created or lost -->       | <!-- TODO --> |
 
 ---
 
@@ -134,10 +134,10 @@ src/test/java/ua/rhushpit/trading/
 
 Decisions are recorded in [`docs/adr`](../../docs/adr).
 
-| ADR | Decision |
-| --- | --- |
+| ADR                                                   | Decision                    |
+|-------------------------------------------------------|-----------------------------|
 | [0001](../../docs/adr/0001-modular-monolith-first.md) | Start as a modular monolith |
-| <!-- TODO --> | <!-- TODO --> |
+| <!-- TODO -->                                         | <!-- TODO -->               |
 
 ---
 
