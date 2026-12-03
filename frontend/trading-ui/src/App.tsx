@@ -1,11 +1,11 @@
-import {BackendHealth} from "./BackendHealth.tsx";
+import { BackendHealth } from './BackendHealth.tsx';
 
 function App() {
   return (
     <>
-        <BackendHealth />
+      <BackendHealth />
     </>
-  )
+  );
 }
 
-export default App
+export default App;

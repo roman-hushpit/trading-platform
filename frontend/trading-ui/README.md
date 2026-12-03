@@ -11,7 +11,7 @@ Web client for the **Trading Platform**: a paper-trading stock exchange. Traders
 ## Tech stack
 
 | Area         | Choice                                                      |
-|--------------|-------------------------------------------------------------|
+| ------------ | ----------------------------------------------------------- |
 | Build        | Vite                                                        |
 | Language     | TypeScript (strict, `noUncheckedIndexedAccess`)             |
 | UI           | React 19                                                    |
@@ -42,7 +42,7 @@ npm run dev
 The app runs on <http://localhost:5173>. During development, Vite proxies backend calls, so components never hardcode the backend URL.
 
 | Path        | Proxied to              |
-|-------------|-------------------------|
+| ----------- | ----------------------- |
 | `/actuator` | `http://localhost:8080` |
 | `/api`      | `http://localhost:8080` |
 
@@ -51,7 +51,7 @@ The app runs on <http://localhost:5173>. During development, Vite proxies backen
 ## Scripts
 
 | Command                 | What it does                                       |
-|-------------------------|----------------------------------------------------|
+| ----------------------- | -------------------------------------------------- |
 | `npm run dev`           | Start the dev server with hot reload               |
 | `npm run build`         | Type-check and build for production into `dist/`   |
 | `npm run preview`       | Serve the production build locally                 |
@@ -85,7 +85,7 @@ src/
 ## Screens
 
 | Screen                     | Status        |
-|----------------------------|---------------|
+| -------------------------- | ------------- |
 | Backend health check       | Done          |
 | Login                      | <!-- TODO --> |
 | Place order                | <!-- TODO --> |
