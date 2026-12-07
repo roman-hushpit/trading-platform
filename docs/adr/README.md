@@ -7,6 +7,7 @@ This folder records the significant technical decisions in this project: what wa
 | ADR                                           | Title                       | Status   | Date       |
 | --------------------------------------------- | --------------------------- | -------- | ---------- |
 | [0001](0001-modular-monolith-first.md)        | Start as a modular monolith | Accepted | 2026-12-03 |
+| [0002](0002-ledger-model-and-order-holds.md)        |Double-Entry Ledger Model, Balance Caching, and Order Holds | Accepted | 2026-12-06 |
 
 ## Rules
 

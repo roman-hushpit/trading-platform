@@ -43,10 +43,10 @@ Each part has its own README with details:
 
 ### Prerequisites
 
-| Tool   | Version             | Notes                                                        |
-| ------ | ------------------- | ------------------------------------------------------------ |
-| JDK    | 25                  | `sdk env install` picks the version from `.sdkmanrc`         |
-| Node   | see `.nvmrc`        | `nvm install` inside `frontend/trading-ui`                   |
+| Tool   | Version             | Notes                                                               |
+|--------|---------------------|---------------------------------------------------------------------|
+| JDK    | 25                  | `sdk env install` picks the version from `.sdkmanrc`                |
+| Node   | see `.nvmrc`        | `nvm install` inside `frontend/trading-ui`                          |
 | Docker | with Docker Compose | Docker Desktop on Windows/macOS (enable WSL integration on Windows) |
 
 On Windows, clone and run everything **inside WSL**, not on the Windows file system.
@@ -125,9 +125,10 @@ Integration tests start their own Postgres container, so Docker must be running.
 
 Significant decisions are recorded as ADRs in [`docs/adr`](docs/adr/README.md).
 
-| ADR                                                  | Decision                    | Status   |
-| ---------------------------------------------------- | --------------------------- | -------- |
-| [0001](docs/adr/0001-modular-monolith-first.md)      | Start as a modular monolith | Accepted |
+| ADR                                                   | Decision                                                    | Status   |
+|-------------------------------------------------------|-------------------------------------------------------------|----------|
+| [0001](docs/adr/0001-modular-monolith-first.md)       | Start as a modular monolith                                 | Accepted |
+| [0002](docs/adr/0002-ledger-model-and-order-holds.md) | Double-Entry Ledger Model, Balance Caching, and Order Holds | Accepted | 
 
 ## Roadmap
 
