@@ -148,3 +148,6 @@ Decisions are recorded in [`docs/adr`](../../docs/adr).
 - [ ] Stage 3: security and events (Keycloak, Kafka, service extraction)
 - [ ] Stage 4: performance and resilience (JMH, replay, observability)
 - [ ] Stage 5: cloud (Kubernetes, Terraform, CI/CD)
+
+## Notes
+Migrations may be edited until the first deployed environment (Stage 5). After that, applied migrations are immutable.

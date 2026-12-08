@@ -28,9 +28,7 @@ public record Transaction(
         });
         Map<String, List<Entry>> assetGroups = entries.stream()
                 .collect(Collectors.groupingBy(entry -> entry.account().assetCode(), Collectors.toList()));
-        assetGroups.forEach((_, assetEntries) -> {
-            verifyZeroSumBalance(assetEntries);
-        });
+        assetGroups.values().forEach(Transaction::verifyZeroSumBalance);
     }
 
     private static void verifyZeroSumBalance(List<Entry> assetEntries) {
