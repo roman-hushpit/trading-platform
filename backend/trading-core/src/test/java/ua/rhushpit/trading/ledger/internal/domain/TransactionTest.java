@@ -4,12 +4,13 @@ import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
-import ua.rhushpit.trading.ledger.internal.exception.UnbalancedTransactionException;
+import ua.rhushpit.trading.ledger.exception.UnbalancedTransactionException;
 
 class TransactionTest {
 
     private static final String AAPL_ASSET_CODE = "AAPL";
     private static final String USD_ASSET_CODE = "USD";
+    private static final long DEFAULT_BALANCE = 0L;
 
     @Test
     void shouldCreateValidTransaction() {
@@ -181,6 +182,7 @@ class TransactionTest {
                 .id(UUID.randomUUID())
                 .assetCode(assetCode)
                 .purpose(purpose)
+                .balance(DEFAULT_BALANCE)
                 .normalBalance(direction)
                 .build();
     }

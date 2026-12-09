@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.NonNull;
-import ua.rhushpit.trading.ledger.internal.exception.UnbalancedTransactionException;
+import ua.rhushpit.trading.ledger.exception.UnbalancedTransactionException;
 
 public record Transaction(
         @NonNull String reference,

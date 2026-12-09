@@ -1,4 +1,4 @@
-package ua.rhushpit.trading.ledger.internal.exception;
+package ua.rhushpit.trading.ledger.exception;
 
 public class UnbalancedTransactionException extends LedgerException {
 

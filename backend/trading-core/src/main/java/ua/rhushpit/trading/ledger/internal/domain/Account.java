@@ -9,6 +9,7 @@ public record Account(
         @NonNull UUID id,
         @NonNull Purpose purpose,
         @NonNull String assetCode,
+        long balance,
         @NonNull Direction normalBalance) {
 
     public enum Purpose {
