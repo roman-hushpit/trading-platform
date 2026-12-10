@@ -2,8 +2,12 @@ package ua.rhushpit.trading.ledger.internal.domain;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.NonNull;
+import ua.rhushpit.trading.ledger.exception.AccountMismatchException;
 import ua.rhushpit.trading.ledger.exception.UnbalancedTransactionException;
 
 public record Transaction(
@@ -14,6 +18,24 @@ public record Transaction(
     public Transaction {
         entries = List.copyOf(entries);
         validateEntries(entries);
+    }
+
+    public List<Account> postToAccounts() {
+        Map<UUID, Account> accounts = entries.stream()
+                .map(Entry::account)
+                .collect(Collectors.toMap(Account::id, Function.identity(), (a1, a2) -> {
+                    if (Objects.equals(a1, a2)) {
+                        return a1;
+                    }
+                    throw new AccountMismatchException("Accounts must be the same");
+                }));
+        Map<UUID, List<Entry>> accountsWithEntries = entries.stream()
+                .collect(Collectors.groupingBy(entry -> entry.account().id(), Collectors.toList()));
+
+        return accountsWithEntries.entrySet().stream()
+                .map(accountListEntry ->
+                        accounts.get(accountListEntry.getKey()).applyBalanceChange(accountListEntry.getValue()))
+                .toList();
     }
 
     private static void validateEntries(List<Entry> entries) {
