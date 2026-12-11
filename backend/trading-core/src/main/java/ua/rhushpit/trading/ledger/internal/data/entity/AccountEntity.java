@@ -11,8 +11,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import ua.rhushpit.trading.ledger.internal.domain.Account;
-import ua.rhushpit.trading.ledger.internal.domain.Direction;
+import ua.rhushpit.trading.ledger.model.AccountPurpose;
+import ua.rhushpit.trading.ledger.model.Direction;
 
 @Entity
 @Table(name = "accounts", schema = "ledger")
@@ -25,7 +25,7 @@ public class AccountEntity extends BaseEntity {
 
     @Column(name = "purpose")
     @Enumerated(EnumType.STRING)
-    private Account.Purpose purpose;
+    private AccountPurpose purpose;
 
     @Column(name = "asset_code")
     private String assetCode;

@@ -9,6 +9,8 @@ import java.util.stream.Collectors;
 import lombok.NonNull;
 import ua.rhushpit.trading.ledger.exception.AccountMismatchException;
 import ua.rhushpit.trading.ledger.exception.UnbalancedTransactionException;
+import ua.rhushpit.trading.ledger.model.Direction;
+import ua.rhushpit.trading.ledger.model.TransactionType;
 
 public record Transaction(
         @NonNull String reference,
@@ -66,12 +68,5 @@ public record Transaction(
         if (debit != credit) {
             throw new UnbalancedTransactionException("Debit and credit must be equal");
         }
-    }
-
-    public enum TransactionType {
-        DEPOSIT,
-        ORDER_HOLD,
-        TRADE,
-        HOLD_RELEASE
     }
 }

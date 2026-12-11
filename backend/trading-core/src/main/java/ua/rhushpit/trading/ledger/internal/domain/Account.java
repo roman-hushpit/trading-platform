@@ -5,25 +5,16 @@ import java.util.UUID;
 import lombok.Builder;
 import lombok.NonNull;
 import ua.rhushpit.trading.ledger.exception.InsufficientFundsException;
+import ua.rhushpit.trading.ledger.model.AccountPurpose;
+import ua.rhushpit.trading.ledger.model.Direction;
 
 @Builder(toBuilder = true)
 public record Account(
         @NonNull UUID id,
-        @NonNull Purpose purpose,
+        @NonNull AccountPurpose purpose,
         @NonNull String assetCode,
         long balance,
         @NonNull Direction normalBalance) {
-
-    public enum Purpose {
-        TREASURY,
-        FEES,
-        HOLD,
-        USER;
-
-        static boolean allowNegativeBalance(Purpose purpose) {
-            return purpose != USER && purpose != HOLD;
-        }
-    }
 
     public Account applyBalanceChange(List<Entry> entries) {
         var newBalance = balance;
@@ -31,7 +22,7 @@ public record Account(
         for (var entry : entries) {
             newBalance = applyBalanceDirection(entry.direction(), newBalance, entry.amount());
         }
-        if (newBalance < 0 && !Purpose.allowNegativeBalance(purpose)) {
+        if (newBalance < 0 && !AccountPurpose.allowNegativeBalance(purpose)) {
             throw new InsufficientFundsException(id, "Insufficient funds");
         }
         return new Account(id, purpose, assetCode, newBalance, normalBalance);

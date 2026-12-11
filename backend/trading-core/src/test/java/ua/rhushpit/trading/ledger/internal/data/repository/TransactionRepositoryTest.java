@@ -14,10 +14,10 @@ import ua.rhushpit.trading.TestcontainersConfiguration;
 import ua.rhushpit.trading.ledger.internal.data.entity.AccountEntity;
 import ua.rhushpit.trading.ledger.internal.data.entity.EntryEntity;
 import ua.rhushpit.trading.ledger.internal.data.entity.TransactionEntity;
-import ua.rhushpit.trading.ledger.internal.domain.Account;
-import ua.rhushpit.trading.ledger.internal.domain.Direction;
-import ua.rhushpit.trading.ledger.internal.domain.Entry;
-import ua.rhushpit.trading.ledger.internal.domain.Transaction;
+import ua.rhushpit.trading.ledger.model.AccountPurpose;
+import ua.rhushpit.trading.ledger.model.Direction;
+import ua.rhushpit.trading.ledger.model.EntryType;
+import ua.rhushpit.trading.ledger.model.TransactionType;
 
 @DataJpaTest
 @Import(TestcontainersConfiguration.class)
@@ -39,9 +39,9 @@ class TransactionRepositoryTest {
     @BeforeEach
     void setUp() {
         userUsdAccount =
-                accountRepository.save(createAccount(USER_ID, Account.Purpose.USER, "USD", Direction.CREDIT, 10_000L));
+                accountRepository.save(createAccount(USER_ID, AccountPurpose.USER, "USD", Direction.CREDIT, 10_000L));
         holdUsdAccount =
-                accountRepository.save(createAccount(USER_ID, Account.Purpose.HOLD, "USD", Direction.CREDIT, 0L));
+                accountRepository.save(createAccount(USER_ID, AccountPurpose.HOLD, "USD", Direction.CREDIT, 0L));
     }
 
     @Test
@@ -50,17 +50,17 @@ class TransactionRepositoryTest {
         debitEntry.setAccountId(userUsdAccount.getId());
         debitEntry.setDirection(Direction.DEBIT);
         debitEntry.setAmount(1_000L);
-        debitEntry.setType(Entry.Type.HOLD);
+        debitEntry.setType(EntryType.HOLD);
 
         EntryEntity creditEntry = new EntryEntity();
         creditEntry.setAccountId(holdUsdAccount.getId());
         creditEntry.setDirection(Direction.CREDIT);
         creditEntry.setAmount(1_000L);
-        creditEntry.setType(Entry.Type.HOLD);
+        creditEntry.setType(EntryType.HOLD);
 
         TransactionEntity transaction = new TransactionEntity();
         transaction.setReference("order:1:hold");
-        transaction.setType(Transaction.TransactionType.ORDER_HOLD);
+        transaction.setType(TransactionType.ORDER_HOLD);
         transaction.addEntries(List.of(debitEntry, creditEntry));
 
         TransactionEntity saved = transactionRepository.saveAndFlush(transaction);
@@ -79,7 +79,7 @@ class TransactionRepositoryTest {
     }
 
     private static AccountEntity createAccount(
-            UUID ownerId, Account.Purpose purpose, String assetCode, Direction normalBalance, long initialBalance) {
+            UUID ownerId, AccountPurpose purpose, String assetCode, Direction normalBalance, long initialBalance) {
         AccountEntity account = new AccountEntity();
         account.setOwnerId(ownerId);
         account.setPurpose(purpose);

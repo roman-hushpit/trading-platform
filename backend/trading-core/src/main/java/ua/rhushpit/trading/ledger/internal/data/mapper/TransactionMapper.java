@@ -1,11 +1,13 @@
 package ua.rhushpit.trading.ledger.internal.data.mapper;
 
 import java.util.List;
+import org.springframework.stereotype.Component;
 import ua.rhushpit.trading.ledger.internal.data.entity.EntryEntity;
 import ua.rhushpit.trading.ledger.internal.data.entity.TransactionEntity;
 import ua.rhushpit.trading.ledger.internal.domain.Entry;
 import ua.rhushpit.trading.ledger.internal.domain.Transaction;
 
+@Component
 public class TransactionMapper {
 
     public TransactionEntity toEntity(Transaction transaction) {

@@ -9,9 +9,12 @@ import org.junit.jupiter.api.Test;
 import ua.rhushpit.trading.ledger.internal.data.entity.EntryEntity;
 import ua.rhushpit.trading.ledger.internal.data.entity.TransactionEntity;
 import ua.rhushpit.trading.ledger.internal.domain.Account;
-import ua.rhushpit.trading.ledger.internal.domain.Direction;
 import ua.rhushpit.trading.ledger.internal.domain.Entry;
 import ua.rhushpit.trading.ledger.internal.domain.Transaction;
+import ua.rhushpit.trading.ledger.model.AccountPurpose;
+import ua.rhushpit.trading.ledger.model.Direction;
+import ua.rhushpit.trading.ledger.model.EntryType;
+import ua.rhushpit.trading.ledger.model.TransactionType;
 
 class TransactionMapperTest {
     private final TransactionMapper mapper = new TransactionMapper();
@@ -20,7 +23,7 @@ class TransactionMapperTest {
     void shouldMapTransactionAndEntriesWithBidirectionalLink() {
         Account treasuryUsd = Account.builder()
                 .id(UUID.randomUUID())
-                .purpose(Account.Purpose.TREASURY)
+                .purpose(AccountPurpose.TREASURY)
                 .assetCode("USD")
                 .balance(0L)
                 .normalBalance(Direction.DEBIT)
@@ -28,7 +31,7 @@ class TransactionMapperTest {
 
         Account userUsd = Account.builder()
                 .id(UUID.randomUUID())
-                .purpose(Account.Purpose.USER)
+                .purpose(AccountPurpose.USER)
                 .assetCode("USD")
                 .balance(0L)
                 .normalBalance(Direction.CREDIT)
@@ -36,37 +39,37 @@ class TransactionMapperTest {
 
         Entry debitEntry = Entry.builder()
                 .account(treasuryUsd)
-                .type(Entry.Type.DEPOSIT)
+                .type(EntryType.DEPOSIT)
                 .direction(Direction.DEBIT)
                 .amount(150_000L)
                 .build();
 
         Entry creditEntry = Entry.builder()
                 .account(userUsd)
-                .type(Entry.Type.DEPOSIT)
+                .type(EntryType.DEPOSIT)
                 .direction(Direction.CREDIT)
                 .amount(150_000L)
                 .build();
 
         Transaction transaction =
-                new Transaction("deposit:req-1", Transaction.TransactionType.DEPOSIT, List.of(debitEntry, creditEntry));
+                new Transaction("deposit:req-1", TransactionType.DEPOSIT, List.of(debitEntry, creditEntry));
 
         TransactionEntity entity = mapper.toEntity(transaction);
 
         assertThat(entity.getReference()).isEqualTo("deposit:req-1");
-        assertThat(entity.getType()).isEqualTo(Transaction.TransactionType.DEPOSIT);
+        assertThat(entity.getType()).isEqualTo(TransactionType.DEPOSIT);
         assertThat(entity.getEntries()).hasSize(2);
 
-        EntryEntity mappedDebit = entity.getEntries().get(0);
+        EntryEntity mappedDebit = entity.getEntries().getFirst();
         assertThat(mappedDebit.getAccountId()).isEqualTo(treasuryUsd.id());
-        assertThat(mappedDebit.getType()).isEqualTo(Entry.Type.DEPOSIT);
+        assertThat(mappedDebit.getType()).isEqualTo(EntryType.DEPOSIT);
         assertThat(mappedDebit.getDirection()).isEqualTo(Direction.DEBIT);
         assertThat(mappedDebit.getAmount()).isEqualTo(150_000L);
         assertThat(mappedDebit.getTransaction()).isSameAs(entity);
 
         EntryEntity mappedCredit = entity.getEntries().get(1);
         assertThat(mappedCredit.getAccountId()).isEqualTo(userUsd.id());
-        assertThat(mappedCredit.getType()).isEqualTo(Entry.Type.DEPOSIT);
+        assertThat(mappedCredit.getType()).isEqualTo(EntryType.DEPOSIT);
         assertThat(mappedCredit.getDirection()).isEqualTo(Direction.CREDIT);
         assertThat(mappedCredit.getAmount()).isEqualTo(150_000L);
         assertThat(mappedCredit.getTransaction()).isSameAs(entity);
@@ -74,56 +77,56 @@ class TransactionMapperTest {
 
     @Test
     void shouldMapMultiAssetTradeEntriesInOrder() {
-        Account aliceHoldUsd = account("USD", Account.Purpose.HOLD, Direction.CREDIT);
-        Account bobUserUsd = account("USD", Account.Purpose.USER, Direction.CREDIT);
-        Account feesUsd = account("USD", Account.Purpose.FEES, Direction.CREDIT);
-        Account bobHoldAapl = account("AAPL", Account.Purpose.HOLD, Direction.CREDIT);
-        Account aliceUserAapl = account("AAPL", Account.Purpose.USER, Direction.CREDIT);
+        Account aliceHoldUsd = account("USD", AccountPurpose.HOLD, Direction.CREDIT);
+        Account bobUserUsd = account("USD", AccountPurpose.USER, Direction.CREDIT);
+        Account feesUsd = account("USD", AccountPurpose.FEES, Direction.CREDIT);
+        Account bobHoldAapl = account("AAPL", AccountPurpose.HOLD, Direction.CREDIT);
+        Account aliceUserAapl = account("AAPL", AccountPurpose.USER, Direction.CREDIT);
 
         List<Entry> entries = List.of(
                 Entry.builder()
                         .account(aliceHoldUsd)
-                        .type(Entry.Type.TRADE_PAYMENT)
+                        .type(EntryType.TRADE_PAYMENT)
                         .direction(Direction.DEBIT)
                         .amount(148_000L)
                         .build(),
                 Entry.builder()
                         .account(aliceHoldUsd)
-                        .type(Entry.Type.FEE)
+                        .type(EntryType.FEE)
                         .direction(Direction.DEBIT)
                         .amount(100L)
                         .build(),
                 Entry.builder()
                         .account(bobUserUsd)
-                        .type(Entry.Type.TRADE_PROCEEDS)
+                        .type(EntryType.TRADE_PROCEEDS)
                         .direction(Direction.CREDIT)
                         .amount(148_000L)
                         .build(),
                 Entry.builder()
                         .account(feesUsd)
-                        .type(Entry.Type.FEE)
+                        .type(EntryType.FEE)
                         .direction(Direction.CREDIT)
                         .amount(100L)
                         .build(),
                 Entry.builder()
                         .account(bobHoldAapl)
-                        .type(Entry.Type.SHARES_DELIVERY)
+                        .type(EntryType.SHARES_DELIVERY)
                         .direction(Direction.DEBIT)
                         .amount(10L)
                         .build(),
                 Entry.builder()
                         .account(aliceUserAapl)
-                        .type(Entry.Type.SHARES_DELIVERY)
+                        .type(EntryType.SHARES_DELIVERY)
                         .direction(Direction.CREDIT)
                         .amount(10L)
                         .build());
 
-        Transaction trade = new Transaction("trade:T1", Transaction.TransactionType.TRADE, entries);
+        Transaction trade = new Transaction("trade:T1", TransactionType.TRADE, entries);
 
         TransactionEntity entity = mapper.toEntity(trade);
 
         assertThat(entity.getReference()).isEqualTo("trade:T1");
-        assertThat(entity.getType()).isEqualTo(Transaction.TransactionType.TRADE);
+        assertThat(entity.getType()).isEqualTo(TransactionType.TRADE);
         assertThat(entity.getEntries())
                 .hasSize(6)
                 .allSatisfy(e -> assertThat(e.getTransaction()).isSameAs(entity));
@@ -134,15 +137,15 @@ class TransactionMapperTest {
                         EntryEntity::getDirection,
                         EntryEntity::getAmount)
                 .containsExactly(
-                        tuple(aliceHoldUsd.id(), Entry.Type.TRADE_PAYMENT, Direction.DEBIT, 148_000L),
-                        tuple(aliceHoldUsd.id(), Entry.Type.FEE, Direction.DEBIT, 100L),
-                        tuple(bobUserUsd.id(), Entry.Type.TRADE_PROCEEDS, Direction.CREDIT, 148_000L),
-                        tuple(feesUsd.id(), Entry.Type.FEE, Direction.CREDIT, 100L),
-                        tuple(bobHoldAapl.id(), Entry.Type.SHARES_DELIVERY, Direction.DEBIT, 10L),
-                        tuple(aliceUserAapl.id(), Entry.Type.SHARES_DELIVERY, Direction.CREDIT, 10L));
+                        tuple(aliceHoldUsd.id(), EntryType.TRADE_PAYMENT, Direction.DEBIT, 148_000L),
+                        tuple(aliceHoldUsd.id(), EntryType.FEE, Direction.DEBIT, 100L),
+                        tuple(bobUserUsd.id(), EntryType.TRADE_PROCEEDS, Direction.CREDIT, 148_000L),
+                        tuple(feesUsd.id(), EntryType.FEE, Direction.CREDIT, 100L),
+                        tuple(bobHoldAapl.id(), EntryType.SHARES_DELIVERY, Direction.DEBIT, 10L),
+                        tuple(aliceUserAapl.id(), EntryType.SHARES_DELIVERY, Direction.CREDIT, 10L));
     }
 
-    private static Account account(String assetCode, Account.Purpose purpose, Direction normalBalance) {
+    private static Account account(String assetCode, AccountPurpose purpose, Direction normalBalance) {
         return Account.builder()
                 .id(UUID.randomUUID())
                 .purpose(purpose)
