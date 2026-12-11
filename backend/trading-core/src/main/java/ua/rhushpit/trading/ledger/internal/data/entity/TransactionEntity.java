@@ -13,7 +13,7 @@ import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import ua.rhushpit.trading.ledger.internal.domain.Transaction;
+import ua.rhushpit.trading.ledger.model.TransactionType;
 
 @Entity
 @Table(name = "transactions", schema = "ledger")
@@ -26,7 +26,7 @@ public class TransactionEntity extends BaseEntity {
 
     @Column(name = "type")
     @Enumerated(EnumType.STRING)
-    private Transaction.TransactionType type;
+    private TransactionType type;
 
     @OneToMany(cascade = CascadeType.PERSIST, mappedBy = "transaction")
     private List<EntryEntity> entries = new ArrayList<>();

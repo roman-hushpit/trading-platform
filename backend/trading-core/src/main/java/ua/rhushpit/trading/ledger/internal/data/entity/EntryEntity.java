@@ -12,8 +12,8 @@ import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import ua.rhushpit.trading.ledger.internal.domain.Direction;
-import ua.rhushpit.trading.ledger.internal.domain.Entry;
+import ua.rhushpit.trading.ledger.model.Direction;
+import ua.rhushpit.trading.ledger.model.EntryType;
 
 @Getter
 @Setter
@@ -38,5 +38,5 @@ public class EntryEntity extends BaseEntity {
 
     @Column(name = "type")
     @Enumerated(EnumType.STRING)
-    private Entry.Type type;
+    private EntryType type;
 }

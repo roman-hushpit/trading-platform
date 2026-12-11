@@ -10,6 +10,10 @@ import org.junit.jupiter.api.Test;
 import ua.rhushpit.trading.ledger.exception.AccountMismatchException;
 import ua.rhushpit.trading.ledger.exception.InsufficientFundsException;
 import ua.rhushpit.trading.ledger.exception.UnbalancedTransactionException;
+import ua.rhushpit.trading.ledger.model.AccountPurpose;
+import ua.rhushpit.trading.ledger.model.Direction;
+import ua.rhushpit.trading.ledger.model.EntryType;
+import ua.rhushpit.trading.ledger.model.TransactionType;
 
 class TransactionTest {
 
@@ -19,35 +23,35 @@ class TransactionTest {
 
     @Test
     void shouldCreateValidTransaction() {
-        Account bobAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobAaplHold = buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
-        Entry debitAapl = buildEntry(bobAapl, Direction.DEBIT, 100L, Entry.Type.HOLD);
-        Entry creditAaplHold = buildEntry(bobAaplHold, Direction.CREDIT, 100L, Entry.Type.HOLD);
+        Account bobAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobAaplHold = buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Entry debitAapl = buildEntry(bobAapl, Direction.DEBIT, 100L, EntryType.HOLD);
+        Entry creditAaplHold = buildEntry(bobAaplHold, Direction.CREDIT, 100L, EntryType.HOLD);
 
         Assertions.assertThatNoException()
-                .isThrownBy(() -> new Transaction(
-                        "ref", Transaction.TransactionType.ORDER_HOLD, List.of(debitAapl, creditAaplHold)));
+                .isThrownBy(
+                        () -> new Transaction("ref", TransactionType.ORDER_HOLD, List.of(debitAapl, creditAaplHold)));
     }
 
     @Test
     void shouldBuildTradeTransactionsWithMultipleAccountsAndEntries() {
-        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
-        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account feesUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.FEES, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account feesUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.FEES, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
 
-        Entry tradePaymentDebitAliceHold = buildEntry(aliceHoldUsd, Direction.DEBIT, 148000L, Entry.Type.TRADE_PAYMENT);
-        Entry tradeProceedCreditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 148000L, Entry.Type.TRADE_PROCEEDS);
-        Entry debitAliceHoldUsdFee = buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, Entry.Type.FEE);
-        Entry creditEntryFeesUsd = buildEntry(feesUsd, Direction.CREDIT, 100L, Entry.Type.FEE);
-        Entry debitBobHoldAaplEntry = buildEntry(bobHoldAapl, Direction.DEBIT, 10L, Entry.Type.SHARES_DELIVERY);
-        Entry creditAliceAaplEntry = buildEntry(aliceAapl, Direction.CREDIT, 10L, Entry.Type.SHARES_DELIVERY);
+        Entry tradePaymentDebitAliceHold = buildEntry(aliceHoldUsd, Direction.DEBIT, 148000L, EntryType.TRADE_PAYMENT);
+        Entry tradeProceedCreditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 148000L, EntryType.TRADE_PROCEEDS);
+        Entry debitAliceHoldUsdFee = buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, EntryType.FEE);
+        Entry creditEntryFeesUsd = buildEntry(feesUsd, Direction.CREDIT, 100L, EntryType.FEE);
+        Entry debitBobHoldAaplEntry = buildEntry(bobHoldAapl, Direction.DEBIT, 10L, EntryType.SHARES_DELIVERY);
+        Entry creditAliceAaplEntry = buildEntry(aliceAapl, Direction.CREDIT, 10L, EntryType.SHARES_DELIVERY);
 
         Assertions.assertThatNoException()
                 .isThrownBy(() -> new Transaction(
                         "ref",
-                        Transaction.TransactionType.TRADE,
+                        TransactionType.TRADE,
                         List.of(
                                 tradePaymentDebitAliceHold,
                                 tradeProceedCreditBobUsd,
@@ -59,21 +63,21 @@ class TransactionTest {
 
     @Test
     void shouldFailWhenAssetIsNotBought() {
-        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account feesUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.FEES, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account feesUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.FEES, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
 
-        Entry tradePaymentDebitAliceHold = buildEntry(aliceHoldUsd, Direction.DEBIT, 148000L, Entry.Type.TRADE_PAYMENT);
-        Entry tradeProceedCreditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 148000L, Entry.Type.TRADE_PROCEEDS);
-        Entry debitAliceHoldUsdFee = buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, Entry.Type.FEE);
-        Entry creditEntryFeesUsd = buildEntry(feesUsd, Direction.CREDIT, 100L, Entry.Type.FEE);
-        Entry debitBobHoldAaplEntry = buildEntry(bobHoldAapl, Direction.DEBIT, 10L, Entry.Type.SHARES_DELIVERY);
+        Entry tradePaymentDebitAliceHold = buildEntry(aliceHoldUsd, Direction.DEBIT, 148000L, EntryType.TRADE_PAYMENT);
+        Entry tradeProceedCreditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 148000L, EntryType.TRADE_PROCEEDS);
+        Entry debitAliceHoldUsdFee = buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, EntryType.FEE);
+        Entry creditEntryFeesUsd = buildEntry(feesUsd, Direction.CREDIT, 100L, EntryType.FEE);
+        Entry debitBobHoldAaplEntry = buildEntry(bobHoldAapl, Direction.DEBIT, 10L, EntryType.SHARES_DELIVERY);
 
         Assertions.assertThatExceptionOfType(UnbalancedTransactionException.class)
                 .isThrownBy(() -> new Transaction(
                         "ref",
-                        Transaction.TransactionType.TRADE,
+                        TransactionType.TRADE,
                         List.of(
                                 tradePaymentDebitAliceHold,
                                 tradeProceedCreditBobUsd,
@@ -85,23 +89,23 @@ class TransactionTest {
 
     @Test
     void shouldFailTransactionsWhenAssetsDoesNotMatch() {
-        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
-        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account feesUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.FEES, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobHoldUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account feesUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.FEES, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobHoldUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
 
-        Entry tradePaymentDebitAliceHold = buildEntry(aliceHoldUsd, Direction.DEBIT, 148000L, Entry.Type.TRADE_PAYMENT);
-        Entry tradeProceedCreditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 148000L, Entry.Type.TRADE_PROCEEDS);
-        Entry debitAliceHoldUsdFee = buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, Entry.Type.FEE);
-        Entry creditEntryFeesUsd = buildEntry(feesUsd, Direction.CREDIT, 100L, Entry.Type.FEE);
-        Entry debitBobHoldUsd = buildEntry(bobHoldUsd, Direction.DEBIT, 10L, Entry.Type.SHARES_DELIVERY);
-        Entry creditAliceAapl = buildEntry(aliceAapl, Direction.CREDIT, 10L, Entry.Type.SHARES_DELIVERY);
+        Entry tradePaymentDebitAliceHold = buildEntry(aliceHoldUsd, Direction.DEBIT, 148000L, EntryType.TRADE_PAYMENT);
+        Entry tradeProceedCreditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 148000L, EntryType.TRADE_PROCEEDS);
+        Entry debitAliceHoldUsdFee = buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, EntryType.FEE);
+        Entry creditEntryFeesUsd = buildEntry(feesUsd, Direction.CREDIT, 100L, EntryType.FEE);
+        Entry debitBobHoldUsd = buildEntry(bobHoldUsd, Direction.DEBIT, 10L, EntryType.SHARES_DELIVERY);
+        Entry creditAliceAapl = buildEntry(aliceAapl, Direction.CREDIT, 10L, EntryType.SHARES_DELIVERY);
 
         Assertions.assertThatExceptionOfType(UnbalancedTransactionException.class)
                 .isThrownBy(() -> new Transaction(
                         "ref",
-                        Transaction.TransactionType.TRADE,
+                        TransactionType.TRADE,
                         List.of(
                                 tradePaymentDebitAliceHold,
                                 tradeProceedCreditBobUsd,
@@ -114,43 +118,43 @@ class TransactionTest {
 
     @Test
     void shouldFailWhenBalancedMatchedByNumberButDifferByAsset() {
-        Account bobUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
 
-        Account aliceUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account aliceUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
 
-        Entry debitBobUsd = buildEntry(bobUsd, Direction.DEBIT, 100L, Entry.Type.TRADE_PAYMENT);
-        Entry creditAliceUsd = buildEntry(aliceUsd, Direction.CREDIT, 50L, Entry.Type.TRADE_PROCEEDS);
+        Entry debitBobUsd = buildEntry(bobUsd, Direction.DEBIT, 100L, EntryType.TRADE_PAYMENT);
+        Entry creditAliceUsd = buildEntry(aliceUsd, Direction.CREDIT, 50L, EntryType.TRADE_PROCEEDS);
 
-        Entry creditBobAapl = buildEntry(bobAapl, Direction.CREDIT, 100L, Entry.Type.SHARES_DELIVERY);
-        Entry debitAliceAapl = buildEntry(aliceAapl, Direction.DEBIT, 50L, Entry.Type.SHARES_DELIVERY);
+        Entry creditBobAapl = buildEntry(bobAapl, Direction.CREDIT, 100L, EntryType.SHARES_DELIVERY);
+        Entry debitAliceAapl = buildEntry(aliceAapl, Direction.DEBIT, 50L, EntryType.SHARES_DELIVERY);
 
         Assertions.assertThatExceptionOfType(UnbalancedTransactionException.class)
                 .isThrownBy(() -> new Transaction(
                         "ref",
-                        Transaction.TransactionType.TRADE,
+                        TransactionType.TRADE,
                         List.of(debitBobUsd, creditAliceUsd, creditBobAapl, debitAliceAapl)))
                 .withMessage("Debit and credit must be equal");
     }
 
     @Test
     void shouldFailTransactionWhenNotBalancedEntries() {
-        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
-        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
 
-        Entry tradePaymentDebitAliceHold = buildEntry(aliceHoldUsd, Direction.DEBIT, 148000L, Entry.Type.TRADE_PAYMENT);
-        Entry tradeProceedCreditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 148000L, Entry.Type.TRADE_PROCEEDS);
-        Entry debitAliceHoldUsdFee = buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, Entry.Type.FEE);
-        Entry debitBobHoldAaplEntry = buildEntry(bobHoldAapl, Direction.DEBIT, 10L, Entry.Type.SHARES_DELIVERY);
-        Entry creditAliceAaplEntry = buildEntry(aliceAapl, Direction.CREDIT, 10L, Entry.Type.SHARES_DELIVERY);
+        Entry tradePaymentDebitAliceHold = buildEntry(aliceHoldUsd, Direction.DEBIT, 148000L, EntryType.TRADE_PAYMENT);
+        Entry tradeProceedCreditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 148000L, EntryType.TRADE_PROCEEDS);
+        Entry debitAliceHoldUsdFee = buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, EntryType.FEE);
+        Entry debitBobHoldAaplEntry = buildEntry(bobHoldAapl, Direction.DEBIT, 10L, EntryType.SHARES_DELIVERY);
+        Entry creditAliceAaplEntry = buildEntry(aliceAapl, Direction.CREDIT, 10L, EntryType.SHARES_DELIVERY);
 
         Assertions.assertThatExceptionOfType(UnbalancedTransactionException.class)
                 .isThrownBy(() -> new Transaction(
                         "ref",
-                        Transaction.TransactionType.TRADE,
+                        TransactionType.TRADE,
                         List.of(
                                 tradePaymentDebitAliceHold,
                                 tradeProceedCreditBobUsd,
@@ -163,37 +167,36 @@ class TransactionTest {
     @Test
     void shouldFailWhenOneOfAmountIsZero() {
         Account bobAaplCreditAccount =
-                buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+                buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
         Account bobAaplCreditHoldAccount =
-                buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
-        Entry debitAapl = buildEntry(bobAaplCreditAccount, Direction.DEBIT, 0L, Entry.Type.HOLD);
-        Entry creditAapl = buildEntry(bobAaplCreditHoldAccount, Direction.CREDIT, 100L, Entry.Type.HOLD);
+                buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, DEFAULT_BALANCE);
+        Entry debitAapl = buildEntry(bobAaplCreditAccount, Direction.DEBIT, 0L, EntryType.HOLD);
+        Entry creditAapl = buildEntry(bobAaplCreditHoldAccount, Direction.CREDIT, 100L, EntryType.HOLD);
         Assertions.assertThatExceptionOfType(UnbalancedTransactionException.class)
-                .isThrownBy(() ->
-                        new Transaction("ref", Transaction.TransactionType.ORDER_HOLD, List.of(debitAapl, creditAapl)))
+                .isThrownBy(() -> new Transaction("ref", TransactionType.ORDER_HOLD, List.of(debitAapl, creditAapl)))
                 .withMessage("Amount must be greater than 0");
     }
 
     @Test
     void shouldFailWhenOnlyOneEntry() {
         Account bobAaplCreditAccount =
-                buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
-        Entry debitAapl = buildEntry(bobAaplCreditAccount, Direction.DEBIT, 100L, Entry.Type.HOLD);
+                buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, DEFAULT_BALANCE);
+        Entry debitAapl = buildEntry(bobAaplCreditAccount, Direction.DEBIT, 100L, EntryType.HOLD);
 
         Assertions.assertThatExceptionOfType(UnbalancedTransactionException.class)
-                .isThrownBy(() -> new Transaction("ref", Transaction.TransactionType.ORDER_HOLD, List.of(debitAapl)))
+                .isThrownBy(() -> new Transaction("ref", TransactionType.ORDER_HOLD, List.of(debitAapl)))
                 .withMessage("Entries must not be empty and at least 2 entries should be present");
     }
 
     @Test
     void shouldUpdateAccountBalancesForTransactionAmounts() {
-        Account bobAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 100L);
-        Account bobAaplHold = buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, 100L);
-        Entry debitAapl = buildEntry(bobAapl, Direction.DEBIT, 100L, Entry.Type.HOLD);
-        Entry creditAaplHold = buildEntry(bobAaplHold, Direction.CREDIT, 100L, Entry.Type.HOLD);
+        Account bobAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 100L);
+        Account bobAaplHold = buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, 100L);
+        Entry debitAapl = buildEntry(bobAapl, Direction.DEBIT, 100L, EntryType.HOLD);
+        Entry creditAaplHold = buildEntry(bobAaplHold, Direction.CREDIT, 100L, EntryType.HOLD);
 
         Transaction transaction =
-                new Transaction("ref", Transaction.TransactionType.ORDER_HOLD, List.of(debitAapl, creditAaplHold));
+                new Transaction("ref", TransactionType.ORDER_HOLD, List.of(debitAapl, creditAaplHold));
 
         List<Account> updatedAccounts = transaction.postToAccounts();
 
@@ -202,13 +205,13 @@ class TransactionTest {
 
     @Test
     void shouldFailBalanceUpdateWhenUserAccountDoesNotHaveSufficientAmount() {
-        Account bobAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 0L);
-        Account bobAaplHold = buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, 100L);
-        Entry debitAapl = buildEntry(bobAapl, Direction.DEBIT, 100L, Entry.Type.HOLD);
-        Entry creditAaplHold = buildEntry(bobAaplHold, Direction.CREDIT, 100L, Entry.Type.HOLD);
+        Account bobAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 0L);
+        Account bobAaplHold = buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, 100L);
+        Entry debitAapl = buildEntry(bobAapl, Direction.DEBIT, 100L, EntryType.HOLD);
+        Entry creditAaplHold = buildEntry(bobAaplHold, Direction.CREDIT, 100L, EntryType.HOLD);
 
         Transaction transaction =
-                new Transaction("ref", Transaction.TransactionType.ORDER_HOLD, List.of(debitAapl, creditAaplHold));
+                new Transaction("ref", TransactionType.ORDER_HOLD, List.of(debitAapl, creditAaplHold));
 
         assertThatExceptionOfType(InsufficientFundsException.class)
                 .isThrownBy(transaction::postToAccounts)
@@ -218,13 +221,13 @@ class TransactionTest {
 
     @Test
     void shouldFailBalanceUpdateWhenHoldAccountDoesNotHaveSufficientAmount() {
-        Account bobAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 100L);
-        Account bobAaplHold = buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, 0L);
-        Entry creditBobAapl = buildEntry(bobAapl, Direction.CREDIT, 100L, Entry.Type.HOLD);
-        Entry debitBobAaplHold = buildEntry(bobAaplHold, Direction.DEBIT, 100L, Entry.Type.HOLD);
+        Account bobAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 100L);
+        Account bobAaplHold = buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, 0L);
+        Entry creditBobAapl = buildEntry(bobAapl, Direction.CREDIT, 100L, EntryType.HOLD);
+        Entry debitBobAaplHold = buildEntry(bobAaplHold, Direction.DEBIT, 100L, EntryType.HOLD);
 
-        Transaction transaction = new Transaction(
-                "ref", Transaction.TransactionType.ORDER_HOLD, List.of(creditBobAapl, debitBobAaplHold));
+        Transaction transaction =
+                new Transaction("ref", TransactionType.ORDER_HOLD, List.of(creditBobAapl, debitBobAaplHold));
 
         assertThatExceptionOfType(InsufficientFundsException.class)
                 .isThrownBy(transaction::postToAccounts)
@@ -234,13 +237,13 @@ class TransactionTest {
 
     @Test
     void shouldIncreaseBalancesOnDeposit() {
-        Account treasuryUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.TREASURY, Direction.DEBIT, 0L);
-        Account aliceUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 0L);
-        Entry debitTreasury = buildEntry(treasuryUsd, Direction.DEBIT, 100L, Entry.Type.DEPOSIT);
-        Entry creditAliceUsd = buildEntry(aliceUsd, Direction.CREDIT, 100L, Entry.Type.DEPOSIT);
+        Account treasuryUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.TREASURY, Direction.DEBIT, 0L);
+        Account aliceUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 0L);
+        Entry debitTreasury = buildEntry(treasuryUsd, Direction.DEBIT, 100L, EntryType.DEPOSIT);
+        Entry creditAliceUsd = buildEntry(aliceUsd, Direction.CREDIT, 100L, EntryType.DEPOSIT);
 
-        Transaction transaction = new Transaction(
-                "deposit:1", Transaction.TransactionType.DEPOSIT, List.of(debitTreasury, creditAliceUsd));
+        Transaction transaction =
+                new Transaction("deposit:1", TransactionType.DEPOSIT, List.of(debitTreasury, creditAliceUsd));
 
         List<Account> updatedAccounts = transaction.postToAccounts();
 
@@ -251,13 +254,13 @@ class TransactionTest {
     @Test
     void shouldAllowNegativeBalanceForFeesAccount() {
         // TRADE type is used because a dedicated refund transaction type does not exist in Stage 1.
-        Account feesUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.FEES, Direction.CREDIT, 0L);
-        Account bobUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 0L);
-        Entry debitFees = buildEntry(feesUsd, Direction.DEBIT, 100L, Entry.Type.FEE);
-        Entry creditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 100L, Entry.Type.FEE);
+        Account feesUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.FEES, Direction.CREDIT, 0L);
+        Account bobUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 0L);
+        Entry debitFees = buildEntry(feesUsd, Direction.DEBIT, 100L, EntryType.FEE);
+        Entry creditBobUsd = buildEntry(bobUsd, Direction.CREDIT, 100L, EntryType.FEE);
 
         Transaction transaction =
-                new Transaction("fee-refund:1", Transaction.TransactionType.TRADE, List.of(debitFees, creditBobUsd));
+                new Transaction("fee-refund:1", TransactionType.TRADE, List.of(debitFees, creditBobUsd));
 
         List<Account> updatedAccounts = transaction.postToAccounts();
 
@@ -267,23 +270,23 @@ class TransactionTest {
     @Test
     void shouldPostTradeWithTwoEntriesOnTheSameAccount() {
         // Стан після кроків hold: у Alice на HOLD USD $1 501, у Bob на HOLD 10 AAPL
-        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, 150_100L);
-        Account bobUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 0L);
-        Account feesUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.FEES, Direction.CREDIT, 0L);
-        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, 10L);
-        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 0L);
+        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, 150_100L);
+        Account bobUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 0L);
+        Account feesUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.FEES, Direction.CREDIT, 0L);
+        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, 10L);
+        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 0L);
 
         Transaction trade = new Transaction(
                 "trade:T1",
-                Transaction.TransactionType.TRADE,
+                TransactionType.TRADE,
                 List.of(
                         // два entries на ОДИН акаунт: оплата + комісія
-                        buildEntry(aliceHoldUsd, Direction.DEBIT, 148_000L, Entry.Type.TRADE_PAYMENT),
-                        buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, Entry.Type.FEE),
-                        buildEntry(bobUsd, Direction.CREDIT, 148_000L, Entry.Type.TRADE_PROCEEDS),
-                        buildEntry(feesUsd, Direction.CREDIT, 100L, Entry.Type.FEE),
-                        buildEntry(bobHoldAapl, Direction.DEBIT, 10L, Entry.Type.SHARES_DELIVERY),
-                        buildEntry(aliceAapl, Direction.CREDIT, 10L, Entry.Type.SHARES_DELIVERY)));
+                        buildEntry(aliceHoldUsd, Direction.DEBIT, 148_000L, EntryType.TRADE_PAYMENT),
+                        buildEntry(aliceHoldUsd, Direction.DEBIT, 100L, EntryType.FEE),
+                        buildEntry(bobUsd, Direction.CREDIT, 148_000L, EntryType.TRADE_PROCEEDS),
+                        buildEntry(feesUsd, Direction.CREDIT, 100L, EntryType.FEE),
+                        buildEntry(bobHoldAapl, Direction.DEBIT, 10L, EntryType.SHARES_DELIVERY),
+                        buildEntry(aliceAapl, Direction.CREDIT, 10L, EntryType.SHARES_DELIVERY)));
 
         List<Account> updated = trade.postToAccounts();
 
@@ -299,27 +302,27 @@ class TransactionTest {
 
     @Test
     void shouldDeclineTradeWithTwoEntriesOnTheSameAccountWhenAccountsDoesNotMatch() {
-        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, 150_100L);
-        Account bobUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 0L);
-        Account feesUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.FEES, Direction.CREDIT, 0L);
-        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.HOLD, Direction.CREDIT, 10L);
-        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 0L);
+        Account aliceHoldUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, 150_100L);
+        Account bobUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 0L);
+        Account feesUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.FEES, Direction.CREDIT, 0L);
+        Account bobHoldAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.HOLD, Direction.CREDIT, 10L);
+        Account aliceAapl = buildAccount(AAPL_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 0L);
 
         Transaction trade = new Transaction(
                 "trade:T1",
-                Transaction.TransactionType.TRADE,
+                TransactionType.TRADE,
                 List.of(
-                        buildEntry(aliceHoldUsd, Direction.DEBIT, 148_000L, Entry.Type.TRADE_PAYMENT),
+                        buildEntry(aliceHoldUsd, Direction.DEBIT, 148_000L, EntryType.TRADE_PAYMENT),
                         // same Alice account with different balance
                         buildEntry(
                                 aliceHoldUsd.toBuilder().balance(100_000L).build(),
                                 Direction.DEBIT,
                                 100L,
-                                Entry.Type.FEE),
-                        buildEntry(bobUsd, Direction.CREDIT, 148_000L, Entry.Type.TRADE_PROCEEDS),
-                        buildEntry(feesUsd, Direction.CREDIT, 100L, Entry.Type.FEE),
-                        buildEntry(bobHoldAapl, Direction.DEBIT, 10L, Entry.Type.SHARES_DELIVERY),
-                        buildEntry(aliceAapl, Direction.CREDIT, 10L, Entry.Type.SHARES_DELIVERY)));
+                                EntryType.FEE),
+                        buildEntry(bobUsd, Direction.CREDIT, 148_000L, EntryType.TRADE_PROCEEDS),
+                        buildEntry(feesUsd, Direction.CREDIT, 100L, EntryType.FEE),
+                        buildEntry(bobHoldAapl, Direction.DEBIT, 10L, EntryType.SHARES_DELIVERY),
+                        buildEntry(aliceAapl, Direction.CREDIT, 10L, EntryType.SHARES_DELIVERY)));
 
         assertThatExceptionOfType(AccountMismatchException.class).isThrownBy(trade::postToAccounts);
     }
@@ -329,13 +332,13 @@ class TransactionTest {
         // Simulates a withdrawal: TREASURY (debit-normal) decreases on CREDIT,
         // Alice USD (credit-normal) decreases on DEBIT.
         // DEPOSIT type is reused as WITHDRAWAL is not yet introduced in Stage 1.
-        Account treasuryUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.TREASURY, Direction.DEBIT, 0L);
-        Account aliceUsd = buildAccount(USD_ASSET_CODE, Account.Purpose.USER, Direction.CREDIT, 100L);
-        Entry creditTreasury = buildEntry(treasuryUsd, Direction.CREDIT, 100L, Entry.Type.DEPOSIT);
-        Entry debitAliceUsd = buildEntry(aliceUsd, Direction.DEBIT, 100L, Entry.Type.DEPOSIT);
+        Account treasuryUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.TREASURY, Direction.DEBIT, 0L);
+        Account aliceUsd = buildAccount(USD_ASSET_CODE, AccountPurpose.USER, Direction.CREDIT, 100L);
+        Entry creditTreasury = buildEntry(treasuryUsd, Direction.CREDIT, 100L, EntryType.DEPOSIT);
+        Entry debitAliceUsd = buildEntry(aliceUsd, Direction.DEBIT, 100L, EntryType.DEPOSIT);
 
-        Transaction transaction = new Transaction(
-                "withdrawal:1", Transaction.TransactionType.DEPOSIT, List.of(creditTreasury, debitAliceUsd));
+        Transaction transaction =
+                new Transaction("withdrawal:1", TransactionType.DEPOSIT, List.of(creditTreasury, debitAliceUsd));
 
         List<Account> updatedAccounts = transaction.postToAccounts();
 
@@ -347,7 +350,7 @@ class TransactionTest {
         return account.toBuilder().balance(balance).build();
     }
 
-    private static Account buildAccount(String assetCode, Account.Purpose purpose, Direction direction, long balance) {
+    private static Account buildAccount(String assetCode, AccountPurpose purpose, Direction direction, long balance) {
         return Account.builder()
                 .id(UUID.randomUUID())
                 .assetCode(assetCode)
@@ -357,7 +360,7 @@ class TransactionTest {
                 .build();
     }
 
-    private static Entry buildEntry(Account account, Direction direction, long amount, Entry.Type type) {
+    private static Entry buildEntry(Account account, Direction direction, long amount, EntryType type) {
         return Entry.builder()
                 .account(account)
                 .direction(direction)
