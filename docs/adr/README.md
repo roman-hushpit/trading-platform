@@ -4,10 +4,11 @@ This folder records the significant technical decisions in this project: what wa
 
 ## Index
 
-| ADR                                           | Title                       | Status   | Date       |
-| --------------------------------------------- | --------------------------- | -------- | ---------- |
-| [0001](0001-modular-monolith-first.md)        | Start as a modular monolith | Accepted | 2026-12-03 |
-| [0002](0002-ledger-model-and-order-holds.md)        |Double-Entry Ledger Model, Balance Caching, and Order Holds | Accepted | 2026-12-06 |
+| ADR                                            | Title                                                       | Status   | Date       | Notes                                                                                                                                              |
+|------------------------------------------------|-------------------------------------------------------------|----------|------------|:---------------------------------------------------------------------------------------------------------------------------------------------------|
+| [0001](0001-modular-monolith-first.md)         | Start as a modular monolith                                 | Accepted | 2026-12-03 |                                                                                                                                                    |
+| [0002](0002-ledger-model-and-order-holds.md)   | Double-Entry Ledger Model, Balance Caching, and Order Holds | Accepted | 2026-12-06 | **Amended by:** [ADR 0003 §12](0003-order-matching-ledger-contract.md#12-fee-and-hold-amount): BUY hold is quantity × limit_price + quantity × fee |
+| [0003](0003-order-matching-ledger-contract.md) | Order placement, matching and ledger contract               | Accepted | 2026-12-12 |                                                                                                                                                    |
 
 ## Rules
 
