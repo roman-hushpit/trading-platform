@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: trading-core
+
+  docker:
+    compose:
+      lifecycle-management: start-only
+      file: '../../infra/compose.yaml'
+app:
+  retry:
+    profiles:
+      LEDGER_POSTING:
+        max-retries: 2
+        delay: 100ms
+        multiplier: 1.0

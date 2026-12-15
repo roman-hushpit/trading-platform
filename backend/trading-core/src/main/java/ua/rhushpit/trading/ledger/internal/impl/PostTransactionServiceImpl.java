@@ -1,6 +1,5 @@
 package ua.rhushpit.trading.ledger.internal.impl;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -9,12 +8,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.core.retry.RetryException;
-import org.springframework.core.retry.RetryPolicy;
-import org.springframework.core.retry.RetryTemplate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.ledger.PostTransactionCommand;
 import ua.rhushpit.trading.ledger.PostTransactionService;
@@ -37,11 +37,13 @@ import ua.rhushpit.trading.ledger.internal.domain.Account;
 import ua.rhushpit.trading.ledger.internal.domain.Entry;
 import ua.rhushpit.trading.ledger.internal.domain.Transaction;
 import ua.rhushpit.trading.ledger.model.RejectionReason;
+import ua.rhushpit.trading.shared.retry.RetryExecutor;
+import ua.rhushpit.trading.shared.retry.RetryProfile;
 
 @Service
 public class PostTransactionServiceImpl implements PostTransactionService {
 
-    private final RetryTemplate retryTemplate;
+    private final RetryExecutor retryExecutor;
     private final TransactionTemplate transactionTemplate;
 
     private final AccountRepository accountRepository;
@@ -50,36 +52,40 @@ public class PostTransactionServiceImpl implements PostTransactionService {
     private final AccountMapper accountMapper;
 
     public PostTransactionServiceImpl(
-            TransactionTemplate transactionTemplate,
+            RetryExecutor retryExecutor,
+            PlatformTransactionManager transactionManager,
             AccountRepository accountRepository,
             TransactionRepository transactionRepository,
             TransactionMapper transactionMapper,
             AccountMapper accountMapper) {
-        var policy = RetryPolicy.builder()
-                .includes(ObjectOptimisticLockingFailureException.class, DataIntegrityViolationException.class)
-                .maxRetries(2)
-                .delay(Duration.ofMillis(100))
-                .build();
-        this.retryTemplate = new RetryTemplate(policy);
-        this.transactionTemplate = transactionTemplate;
+        this.retryExecutor = retryExecutor;
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
         this.transactionMapper = transactionMapper;
         this.accountMapper = accountMapper;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
-    public PostingResult post(PostTransactionCommand command) throws LedgerException {
-        try {
-            return retryTemplate.execute(() -> transactionTemplate.execute(_ -> postTransactionally(command)));
-        } catch (RetryException ex) {
-            if (ex.getLastException() instanceof ObjectOptimisticLockingFailureException) {
-                throw new ConcurrencyRetryExhaustedException("Failed after retries", ex.getLastException());
-            }
-            if (ex.getLastException() instanceof LedgerException ledgerException) {
-                throw ledgerException;
-            }
-            throw new LedgerException("Failed after retries", ex.getLastException());
+    @Override
+    public PostingResult post(PostTransactionCommand command) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException(
+                    "post() must not be called inside an existing transaction; use postInCurrentTransaction()");
         }
+        try {
+            return retryExecutor.execute(
+                    RetryProfile.LEDGER_POSTING, () -> transactionTemplate.execute(_ -> postTransactionally(command)));
+        } catch (ObjectOptimisticLockingFailureException ex) {
+            throw new ConcurrencyRetryExhaustedException("Failed after retries", ex);
+        } catch (DataIntegrityViolationException ex) {
+            throw new LedgerException("Can't post transaction", ex);
+        }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Override
+    public PostingResult postInCurrentTransaction(PostTransactionCommand command) {
+        return postTransactionally(command);
     }
 
     private PostingResult postTransactionally(PostTransactionCommand command) throws LedgerException {

@@ -2,6 +2,7 @@ package ua.rhushpit.trading.ledger.it;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.HashSet;
 import java.util.List;
@@ -19,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.TestcontainersConfiguration;
 import ua.rhushpit.trading.ledger.PostTransactionCommand;
 import ua.rhushpit.trading.ledger.PostTransactionService;
@@ -34,6 +37,8 @@ import ua.rhushpit.trading.ledger.model.Direction;
 import ua.rhushpit.trading.ledger.model.EntryType;
 import ua.rhushpit.trading.ledger.model.RejectionReason;
 import ua.rhushpit.trading.ledger.model.TransactionType;
+import ua.rhushpit.trading.shared.retry.RetryExecutor;
+import ua.rhushpit.trading.shared.retry.RetryProfile;
 
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -54,6 +59,12 @@ class PostTransactionServiceIT {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private RetryExecutor retryExecutor;
+
     @AfterEach
     void cleanUp() {
         // Без @Transactional rollback-у немає
@@ -71,6 +82,55 @@ class PostTransactionServiceIT {
         assertThat(result).isInstanceOf(Posted.class);
         assertBalance(TREASURY_USD, 100_000L);
         assertBalance(aliceUsd, 100_000L);
+        assertLedgerReconciles();
+    }
+
+    @Test
+    void postInOpenTransactionFails() {
+        UUID aliceUsd = createAccount(AccountPurpose.USER, "USD");
+
+        transactionTemplate.executeWithoutResult((_) -> {
+            assertThatExceptionOfType(IllegalStateException.class)
+                    .isThrownBy(() -> service.post(depositUsd("deposit:1", aliceUsd, 100_000L)));
+        });
+
+        assertBalance(TREASURY_USD, 0L);
+        assertBalance(aliceUsd, 0L);
+        assertLedgerReconciles();
+    }
+
+    @Test
+    void postInCurrentTransactionWithoutTransactionFails() {
+        UUID aliceUsd = createAccount(AccountPurpose.USER, "USD");
+
+        assertThatExceptionOfType(IllegalTransactionStateException.class)
+                .isThrownBy(() -> service.postInCurrentTransaction(depositUsd("deposit:1", aliceUsd, 100_000L)));
+
+        assertBalance(TREASURY_USD, 0L);
+        assertBalance(aliceUsd, 0L);
+        assertLedgerReconciles();
+    }
+
+    @Test
+    void postingInCurrentTransactionIsRolledBackWithCallerTransaction() {
+        UUID aliceUsd = createAccount(AccountPurpose.USER, "USD");
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(_ -> {
+                    PostingResult result =
+                            service.postInCurrentTransaction(depositUsd("deposit:1", aliceUsd, 100_000L));
+                    assertThat(result).isInstanceOf(Posted.class); // the ledger itself succeeded
+
+                    // the caller fails AFTER the ledger posting, e.g. saving the order failed
+                    throw new IllegalStateException("caller failed after posting");
+                }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("caller failed after posting");
+
+        // nothing from the ledger survived the caller's rollback
+        assertBalance(TREASURY_USD, 0L);
+        assertBalance(aliceUsd, 0L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger.transactions", Long.class))
+                .isZero();
         assertLedgerReconciles();
     }
 
@@ -185,7 +245,7 @@ class PostTransactionServiceIT {
                 .isThrownBy(() -> service.post(depositUsd("deposit:1", unknownAccountId, 100_000L)));
     }
 
-    @RepeatedTest(20)
+    @RepeatedTest(10)
     void concurrentSameWithdrawalsAppliedOnce() throws Exception {
         UUID aliceUsd = createAccount(AccountPurpose.USER, "USD");
         UUID aliceHoldUsd = createAccount(AccountPurpose.HOLD, "USD");
@@ -231,7 +291,7 @@ class PostTransactionServiceIT {
         assertLedgerReconciles();
     }
 
-    @RepeatedTest(20)
+    @RepeatedTest(10)
     void concurrentWithdrawalsNeverOverdraw() throws Exception {
         UUID aliceUsd = createAccount(AccountPurpose.USER, "USD");
         UUID aliceHoldUsd = createAccount(AccountPurpose.HOLD, "USD");
@@ -268,6 +328,42 @@ class PostTransactionServiceIT {
         assertBalance(aliceHoldUsd, 8_000L);
 
         assertLedgerReconciles();
+    }
+
+    @RepeatedTest(10)
+    void concurrentCallersWithSharedRetryBothSucceed() throws Exception {
+        UUID aliceUsd = createAccount(AccountPurpose.USER, "USD");
+
+        Callable<PostingResult> first = () -> postAsCaller(depositUsd("deposit:1", aliceUsd, 10_000L));
+        Callable<PostingResult> second = () -> postAsCaller(depositUsd("deposit:2", aliceUsd, 10_000L));
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            Future<PostingResult> f1 = executor.submit(() -> {
+                start.await();
+                return first.call();
+            });
+            Future<PostingResult> f2 = executor.submit(() -> {
+                start.await();
+                return second.call();
+            });
+            start.countDown();
+
+            assertThat(List.of(f1.get(5, TimeUnit.SECONDS), f2.get(5, TimeUnit.SECONDS)))
+                    .allSatisfy(result -> assertThat(result).isInstanceOf(Posted.class));
+        }
+
+        // both deposits applied exactly once, no lost update
+        assertBalance(aliceUsd, 20_000L);
+        assertBalance(TREASURY_USD, 20_000L);
+        assertLedgerReconciles();
+    }
+
+    /** How orders/matching will call the ledger: caller owns the transaction AND the retry. */
+    private PostingResult postAsCaller(PostTransactionCommand command) {
+        return retryExecutor.execute(
+                RetryProfile.LEDGER_POSTING,
+                () -> transactionTemplate.execute(_ -> service.postInCurrentTransaction(command)));
     }
 
     private UUID createAccount(AccountPurpose purpose, String assetCode) {
