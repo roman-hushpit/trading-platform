@@ -4,14 +4,15 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -22,8 +23,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.support.TransactionCallback;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import ua.rhushpit.trading.ledger.PostTransactionCommand;
 import ua.rhushpit.trading.ledger.Posted;
 import ua.rhushpit.trading.ledger.PostingResult;
@@ -43,6 +43,10 @@ import ua.rhushpit.trading.ledger.model.Direction;
 import ua.rhushpit.trading.ledger.model.EntryType;
 import ua.rhushpit.trading.ledger.model.RejectionReason;
 import ua.rhushpit.trading.ledger.model.TransactionType;
+import ua.rhushpit.trading.shared.retry.RetryExecutor;
+import ua.rhushpit.trading.shared.retry.RetryProfile;
+import ua.rhushpit.trading.shared.retry.RetryProperties;
+import ua.rhushpit.trading.shared.retry.impl.SpringRetryExecutor;
 
 @ExtendWith(MockitoExtension.class)
 class PostTransactionServiceImplTest {
@@ -50,10 +54,12 @@ class PostTransactionServiceImplTest {
     private static final UUID ALICE_USD_ID = UUID.fromString("20000000-0000-0000-0000-000000000001");
 
     @Mock
-    private TransactionTemplate transactionTemplate;
+    private PlatformTransactionManager transactionManager;
 
     @Mock
     private AccountRepository accountRepository;
+
+    private RetryExecutor retryExecutor;
 
     @Mock
     private TransactionRepository transactionRepository;
@@ -62,14 +68,12 @@ class PostTransactionServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        // Execute TransactionTemplate callback immediately in unit tests
-        lenient().when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
-            TransactionCallback<?> callback = invocation.getArgument(0);
-            return callback.doInTransaction(null);
-        });
+        retryExecutor = new SpringRetryExecutor(new RetryProperties(
+                Map.of(RetryProfile.LEDGER_POSTING, new RetryProperties.ProfileConfig(2, Duration.ZERO, 1.0))));
 
         service = new PostTransactionServiceImpl(
-                transactionTemplate,
+                retryExecutor,
+                transactionManager,
                 accountRepository,
                 transactionRepository,
                 new TransactionMapper(),
