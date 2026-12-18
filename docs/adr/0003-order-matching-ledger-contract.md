@@ -1,7 +1,7 @@
 # ADR 0003: Order placement, matching and ledger contract
 
 - **Status:** Accepted
-- **Date:** 2026-12-12 (revised 2026-12-17: order book ownership moved to `matching`)
+- **Date:** 2026-12-12 (revised 2026-12-17: order book moved to `matching`; revised 2026-12-18: `matching` isolated, settlement and fees in `orders`, synchronous events incl. `OrderRestedEvent`)
 - **Deciders:** Roman Hushpit
 - **Related:** [ADR 0002 — Ledger model and order holds](0002-ledger-model-and-order-holds.md) (amended by §13)
 
@@ -10,9 +10,14 @@
 The ledger module can post balanced, idempotent transactions with optimistic locking. We now need the flow that turns a user's order into ledger postings:
 
 ```
-orders (accept + hold)  →  matching (book, trades)  →  ledger (TRADE)
-        ↑                         │
-        └──── executions ─────────┘          orders → ledger (HOLD_RELEASE)
+            enqueue PLACE / CANCEL
+  orders ─────────────────────────►  matching (queue, book, trades)
+    │  ▲                                   │
+    │  └──── TradeExecutedEvent ───────────┘   synchronous, same transaction
+    │        OrderRestedEvent
+    │        OrderCancelledEvent
+    ▼
+  ledger   ORDER_HOLD, TRADE, HOLD_RELEASE — all posted by orders
 ```
 
 Forces:
@@ -36,11 +41,11 @@ We do **not** introduce a `MatchingStrategy` abstraction now (YAGNI). The bounda
 
 ### 2. Order types and time in force
 
-| Type | Stage 1 | Behaviour |
-|---|---|---|
-| Limit **GTC** | Yes | Rests in the book until filled or cancelled |
-| Limit **IOC** | Yes | Fills what crosses now; the rest is cancelled and released in the same transaction |
-| **Market** | No (deferred) | See below |
+| Type          | Stage 1       | Behaviour                                                                          |
+|---------------|---------------|------------------------------------------------------------------------------------|
+| Limit **GTC** | Yes           | Rests in the book until filled or cancelled                                        |
+| Limit **IOC** | Yes           | Fills what crosses now; the rest is cancelled and released in the same transaction |
+| **Market**    | No (deferred) | See below                                                                          |
 
 IOC needs no new mechanism: it is an order that never enters the book.
 
@@ -50,32 +55,38 @@ Market orders are deferred because of the hold. A market BUY has no limit price,
 
 Each module owns its schema. **No foreign keys are created between schemas of different modules**; integrity across modules is enforced by application code. Cross-schema FKs would bypass module boundaries at the database level and block moving a module into its own service (ADR 0001).
 
-| Module | Owns | Meaning |
-|---|---|---|
-| `orders` | `orders.orders` | Order **lifecycle** as the client sees it: request, status, filled quantity, money held and consumed |
-| `matching` | `matching.matching_commands`, `matching.book_entries`, `matching.trades` | Engine **working state** and execution facts |
-| `ledger` | `ledger.*` | Money and shares (ADR 0002) |
+| Module     | Owns                                                                     | Meaning                                                                                              |
+|------------|--------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| `orders`   | `orders.orders`                                                          | Order **lifecycle** as the client sees it: request, status, filled quantity, money held and consumed |
+| `matching` | `matching.matching_commands`, `matching.book_entries`, `matching.trades` | Engine **working state** and execution facts                                                         |
+| `ledger`   | `ledger.*`                                                               | Money and shares (ADR 0002)                                                                          |
+
+**Dependencies point one way: `orders → matching` and `orders → ledger`. `matching` depends on no other module.** `matching` never calls `orders`; it publishes events that `orders` listens to (§16). Without this, `orders` (enqueues commands) and `matching` (if it called `orders` with executions) would depend on each other, and Spring Modulith's verification fails on cycles.
+
+**Shared kernel.** Types used by more than one module live in the open `shared` module and stay minimal: `Side`, `TimeInForce`, `PlatformUser`, plus infrastructure (`BaseEntity`, retry). Types used by one module stay in it: `OrderStatus` and `OrderType` belong to `orders`; `Direction` belongs to `ledger`.
 
 **The order book belongs to `matching`, not to `orders`.** An order (lifecycle, kept forever for history and audit) and a book entry (engine state, exists only while the order can trade) are different things. Real exchanges split them the same way: an order management system and a matching engine that reports executions back.
 
-| Question | Book in `orders` (rejected) | Book in `matching` (chosen) |
-|---|---|---|
-| Who needs `book_sequence`? | Stored in `orders`, though only the engine uses it | Lives with the engine |
-| Who decides order status? | Engine writes another module's table | `orders` derives it from reported executions |
-| Who owns held / consumed money? | Mixed | `orders` |
-| Moving the book in-memory, then behind Kafka | Book must be extracted from `orders` | Already in place; `orders` unchanged |
-| Data duplicated? | No | Immutable request data (safe) and remaining quantity (reconciled, §15) |
-| Client consistency if modules later talk via events | Simpler, but only while everything shares one database | Eventual consistency between trade and order status |
+| Question                                            | Book in `orders` (rejected)                            | Book in `matching` (chosen)                                            |
+|-----------------------------------------------------|--------------------------------------------------------|------------------------------------------------------------------------|
+| Who needs `book_sequence`?                          | Stored in `orders`, though only the engine uses it     | Lives with the engine                                                  |
+| Who decides order status?                           | Engine writes another module's table                   | `orders` derives it from reported executions                           |
+| Who owns held / consumed money?                     | Mixed                                                  | `orders`                                                               |
+| Moving the book in-memory, then behind Kafka        | Book must be extracted from `orders`                   | Already in place; `orders` unchanged                                   |
+| Data duplicated?                                    | No                                                     | Immutable request data (safe) and remaining quantity (reconciled, §15) |
+| Client consistency if modules later talk via events | Simpler, but only while everything shares one database | Eventual consistency between trade and order status                    |
 
 The advantage of keeping the book in `orders` is temporary: it disappears as soon as the book moves out of the database. The arguments for `matching` are long-term.
 
-**Postings are made by the owner of the event:**
+**`matching` is a pure engine: it matches and records trades but never moves money.** All ledger postings are made by `orders`, which acts as the settlement side. Real exchanges split it the same way: the matching engine produces executions; clearing and settlement move money.
 
-| Posting | Event | Posted by |
-|---|---|---|
-| `ORDER_HOLD` | Order accepted | `orders` |
-| `TRADE` | Trade executed | `matching` |
-| `HOLD_RELEASE` | Order reached a terminal state | `orders` |
+| Posting        | Trigger                        | Posted by |
+|----------------|--------------------------------|-----------|
+| `ORDER_HOLD`   | Order accepted                 | `orders`  |
+| `TRADE`        | `TradeExecutedEvent`           | `orders`  |
+| `HOLD_RELEASE` | Order reached a terminal state | `orders`  |
+
+`orders` now holds two responsibilities: order lifecycle and settlement. When settlement grows (fee schedules, corporate actions, reconciliation jobs), it moves into its own `settlement` module listening to the same events.
 
 ### 4. Synchronous boundary: `POST /orders`
 
@@ -84,12 +95,12 @@ A single database transaction, wrapped in the shared retry (§10):
 1. Validate the request (instrument, tick size, whole quantity, time in force).
 2. Check client idempotency (§5).
 3. Generate `orderId` (UUID v7) in application code.
-4. Find-or-create the user's accounts the order needs. Security accounts are created lazily (ADR 0002); a BUY needs the buyer's `USER` account for the security to exist before any trade.
+4. Find-or-create the user's accounts the order needs through the ledger's `AccountService.getOrCreateUserAccount(userId, asset, purpose)`. Security accounts are created lazily (ADR 0002); a BUY needs the buyer's `USER` account for the security to exist before any trade.
 5. Post `ORDER_HOLD` through `ledger.postInCurrentTransaction()` with reference `order:{orderId}:hold`. The amount follows §13.
 6. Persist the order:
    - ledger returned `Posted` → status `ACCEPTED`, `held_amount` set;
    - ledger returned `Rejected` → status `REJECTED` (kept for audit; nothing else happens).
-7. For an accepted order, enqueue a `PLACE` command through the `matching` module API, which joins the caller's transaction, and publish `MatchingCommandQueued(symbol)`.
+7. For an accepted order, call `MatchingService.enqueuePlace(PlaceOrderCommand)`. It joins the caller's transaction, inserts the command and publishes `MatchingCommandQueued(symbol)`.
 8. Commit and return the order to the client.
 
 `Rejected` is a value, not an exception, so a rejected order is committed rather than rolled back. An exception from a module called inside the transaction marks the whole transaction rollback-only, so outcomes the caller must continue after are always values.
@@ -108,12 +119,12 @@ The database is the queue. The event is only a wake-up signal.
 
 `matching.matching_commands`:
 
-| Column | Meaning |
-|---|---|
-| `sequence` | `BIGINT` identity, primary key. Pick-up order |
-| `symbol`, `type` (`PLACE` / `CANCEL`), `order_id`, `user_id` | Always present |
-| `side`, `limit_price`, `quantity`, `time_in_force` | Present for `PLACE`, `NULL` for `CANCEL` (enforced by `CHECK`) |
-| `processed_at` | `NULL` = still to process |
+| Column                                                       | Meaning                                                        |
+|--------------------------------------------------------------|----------------------------------------------------------------|
+| `sequence`                                                   | `BIGINT` identity, primary key. Pick-up order                  |
+| `symbol`, `type` (`PLACE` / `CANCEL`), `order_id`, `user_id` | Always present                                                 |
+| `side`, `limit_price`, `quantity`, `time_in_force`           | Present for `PLACE`, `NULL` for `CANCEL` (enforced by `CHECK`) |
+| `processed_at`                                               | `NULL` = still to process                                      |
 
 - **`PLACE` carries all order data the engine needs.** `matching` never reads `orders` while processing, so a broker between the modules later changes the transport, not the logic.
 - `UNIQUE (order_id, type)`: at most one `PLACE` and one `CANCEL` per order.
@@ -137,7 +148,7 @@ One row = one **live** GTC order resting in the book.
 |---|---|---|
 | `id` | no | Primary key |
 | `order_id` | no | Unique; link to `orders` (no FK) |
-| `user_id` | no | Owner; used to resolve ledger accounts for `TRADE` and, later, self-trade prevention |
+| `user_id` | no | Owner; copied into `trades` as buyer or seller, and later used for self-trade prevention |
 | `symbol`, `side`, `limit_price` | no | Copied from the `PLACE` command |
 | `remaining_quantity` | **yes**, only decreases | Always `> 0` |
 | `book_sequence` | no | Time priority (below) |
@@ -186,53 +197,61 @@ Processing one command happens in **one database transaction**, wrapped in the s
    - execution price = the **maker's** limit price (the taker may get price improvement);
    - insert a row into `matching.trades` (below);
    - decrease the maker's `remaining_quantity`, or delete its entry when it reaches zero;
-   - post `TRADE` to the ledger (`postInCurrentTransaction`);
-   - report the execution for both orders to `orders` (§12).
+   - publish `TradeExecutedEvent` (§16); `orders` settles it in the same transaction (§12).
 3. When the taker is done:
-   - GTC with a remainder → insert it into `book_entries` with a new `book_sequence`;
-   - IOC with a remainder → report to `orders` that the remainder is cancelled;
+   - GTC with a remainder → insert it into `book_entries` with a new `book_sequence` and publish `OrderRestedEvent`;
+   - IOC with a remainder → publish `OrderCancelledEvent` with the remaining quantity;
    - fully filled → nothing to insert.
 4. Set `processed_at`.
 
 **Fill cap: at most 100 trades per transaction.** If the taker still crosses the book after 100 fills, the transaction commits those fills but leaves the `PLACE` command **unprocessed**, so the next iteration continues from where it stopped. No other command for the symbol runs in between, so price-time priority holds.
 
-**`CANCEL`:** if the order has a book entry, delete it and report the cancellation to `orders`. If it has none (already filled), the command is a no-op. Its `PLACE` always has a lower `sequence` and is processed first, because a cancel can only be enqueued after the order exists.
+**`CANCEL`:** if the order has a book entry, delete it and publish `OrderCancelledEvent`. If it has none (already filled), the command is a no-op. Its `PLACE` always has a lower `sequence` and is processed first, because a cancel can only be enqueued after the order exists.
 
-**`matching.trades`** is append-only: rows are never updated or deleted. It holds `id` (UUID), `symbol`, `taker_order_id`, `fill_no`, `maker_order_id`, `taker_side`, `buyer_user_id`, `seller_user_id`, `price`, `quantity`, `fee` and `created_at`. `UNIQUE (taker_order_id, fill_no)` is the database-level guard against recording the same trade twice. The fee is stored explicitly so history does not depend on future tariff changes.
+**`matching.trades`** is append-only: rows are never updated or deleted. It holds `id` (UUID), `symbol`, `taker_order_id`, `fill_no`, `maker_order_id`, `taker_side`, `buyer_user_id`, `seller_user_id`, `price`, `quantity` and `created_at`. `UNIQUE (taker_order_id, fill_no)` is the database-level guard against recording the same trade twice. There is no fee column: fees are a settlement concern (§13), and the fee actually charged is recorded as the `FEE` entry of the trade's `TRADE` posting in the ledger, so history does not depend on future tariff changes.
 
 ### 10. Ledger participation and retry
 
 **Rule: retry lives where the transaction starts.** A retry restarts the whole transaction, never a fragment of it.
 
-| Ledger method | Transaction | Retry | Used by |
-|---|---|---|---|
-| `post(command)` | Owns a new transaction; fails fast if called inside one | Yes | Standalone flows, e.g. deposits |
-| `postInCurrentTransaction(command)` | Joins the caller's (`MANDATORY`) | No | `POST /orders`, cancellation and execution handling in `orders`, the matching worker |
+| Ledger method                       | Transaction                                             | Retry | Used by                                                                                              |
+|-------------------------------------|---------------------------------------------------------|-------|------------------------------------------------------------------------------------------------------|
+| `post(command)`                     | Owns a new transaction; fails fast if called inside one | Yes   | Standalone flows, e.g. deposits                                                                      |
+| `postInCurrentTransaction(command)` | Joins the caller's (`MANDATORY`)                        | No    | `orders`: `POST /orders` and its event listeners, which run inside the matching worker's transaction |
 
 - Optimistic-lock and unique-violation conflicts surface at the caller's flush/commit, so only the transaction owner can retry them.
 - Callers wrap their entire use case in the shared `RetryExecutor` (`shared` module). Which exceptions are retryable is defined in code (`RetryProfile`); only counts and delays are configured.
 - The `matching` module exposes command enqueueing the same way: it joins the caller's transaction and does not retry.
+- The matching worker owns its transaction, so it owns the retry. A conflict raised while `orders` settles a trade inside that transaction rolls back and retries the whole command.
 
 ### 11. Ledger references
 
-| Posting | Reference | When |
-|---|---|---|
-| `ORDER_HOLD` | `order:{orderId}:hold` | Order accepted (§4) |
-| `TRADE` | `trade:{takerOrderId}:{fillNo}` | Each trade; `fillNo = MAX(fill_no) + 1` over the taker's rows in `matching.trades` |
-| `HOLD_RELEASE` | `order:{orderId}:release` | Order reaches a terminal state with something left on hold |
+| Posting        | Reference                       | When                                                                                                                                                                                              |
+|----------------|---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `ORDER_HOLD`   | `order:{orderId}:hold`          | Order accepted (§4)                                                                                                                                                                               |
+| `TRADE`        | `trade:{takerOrderId}:{fillNo}` | Each trade. `matching` assigns `fillNo = MAX(fill_no) + 1` over the taker's rows in `matching.trades`; `orders` builds the reference from `takerOrderId` and `fillNumber` in `TradeExecutedEvent` |
+| `HOLD_RELEASE` | `order:{orderId}:release`       | Order reaches a terminal state with something left on hold                                                                                                                                        |
 
 **Why `fillNo` is deterministic rather than a sequence.** A sequence would also survive ordinary retries: a rolled-back attempt leaves nothing behind. Determinism is the **second line of defence against bugs**. If a committed command were processed again (for example `processed_at` not set by mistake), the same references would be produced, the ledger would return a replay and `UNIQUE (taker_order_id, fill_no)` would reject the trade rows, so money cannot move twice. Deriving `fillNo` from `trades` works for every taker, including IOC orders and orders filled in one go that never enter the book, and continues correctly across the fill cap. No race is possible: only the symbol's worker runs this query.
 
 All references fit in `VARCHAR(100)`.
 
-### 12. Executions, hold release and cancellation (`orders` side)
+### 12. Settlement and order lifecycle (`orders` side)
 
-`matching` reports executions to `orders` through the `orders` module API, inside the worker's transaction. Each report carries the trade id, so that once the modules communicate through events, `orders` can discard duplicates without a shared transaction.
+`orders` listens to `TradeExecutedEvent`, `OrderRestedEvent` and `OrderCancelledEvent` synchronously, inside the matching worker's transaction (§16). Each event carries the trade id, so that once the modules communicate through a broker, `orders` can discard duplicates without a shared transaction.
 
-On each execution report, `orders`:
+On `TradeExecutedEvent`, `orders`:
 
-- increases `filled_quantity` and `consumed_amount`. For a BUY, `consumed_amount` is the payment plus the trade's fee; for a SELL, it is the delivered shares.
-- derives the status: `PARTIALLY_FILLED` or `FILLED`. Status is decided only by `orders`.
+1. Loads the buy and sell orders.
+2. Resolves the accounts of both users through `AccountService` (user `USD`/security `USER` and `HOLD` accounts; `FEES` via `getSystemAccount`).
+3. Calculates the buyer's fee (fee schedule, §13).
+4. Posts `TRADE` through `postInCurrentTransaction` with reference `trade:{takerOrderId}:{fillNumber}`.
+5. Updates both orders: `filled_quantity`, `consumed_amount` (BUY: payment plus fee; SELL: delivered shares) and status (`PARTIALLY_FILLED` or `FILLED`). Status and completion are decided only by `orders`, from its own `filled_quantity` versus `quantity`; the event carries no completion flags.
+6. For an order that became `FILLED`, posts `HOLD_RELEASE` (below).
+
+On `OrderRestedEvent`, `orders` moves the order from `ACCEPTED` to `OPEN`. An order that already has fills keeps `PARTIALLY_FILLED`.
+
+On `OrderCancelledEvent` (user cancel or IOC remainder), `orders` sets `CANCELLED` and posts `HOLD_RELEASE`.
 
 **Hold release.** Leftover hold is released **once**, when the order reaches a terminal state, by `orders` through `postInCurrentTransaction`:
 
@@ -251,14 +270,14 @@ A resting order keeps its hold. "No matching orders right now" is **not** a reas
 
 ### 13. Fee and hold amount
 
-ADR 0002 sets a fixed **$1 fee per trade**, paid by the buyer. With partial fills, one order can produce several trades.
+ADR 0002 sets a fixed **$1 fee per trade**, paid by the buyer. With partial fills, one order can produce several trades. The fee is a settlement concern, so `orders` calculates it when it settles a trade (§12); `matching` knows nothing about fees. A fee schedule later (maker/taker rates, tiers) changes only `orders`.
 
 **Decision: per-trade fee with a worst-case reserve.** Shares are whole, so an order produces at most `quantity` trades:
 
-| Side | Holds |
-|---|---|
-| BUY | `quantity × limit_price + quantity × fee` (USD) |
-| SELL | `quantity` shares |
+| Side | Holds                                           |
+|------|-------------------------------------------------|
+| BUY  | `quantity × limit_price + quantity × fee` (USD) |
+| SELL | `quantity` shares                               |
 
 Unused reserve is released at the terminal state (§12). This matches how brokers charge per execution. The cost is that large orders lock more funds than they normally use.
 
@@ -275,7 +294,7 @@ This amends ADR 0002, which held a single `fee` for a BUY.
                     (ACCEPTED can also go straight to PARTIALLY_FILLED or FILLED)
 ```
 
-- `ACCEPTED` → `OPEN` when the `PLACE` is processed and the order rests without fills.
+- `ACCEPTED` → `OPEN` on `OrderRestedEvent`: the `PLACE` was processed and the order rests in the book without fills.
 - An IOC order never reaches `OPEN`: it ends as `FILLED` or `CANCELLED` after its own `PLACE` is processed, possibly with fills.
 
 ### 15. Consistency checks
@@ -287,6 +306,22 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - Book not crossed: after any command is processed, best bid < best ask for each symbol.
 - Trades vs orders: an order's `filled_quantity` equals the sum of `quantity` over its trades (as taker and as maker).
 
+### 16. Inter-module events
+
+`matching` communicates with `orders` only through events:
+
+| Event                 | Published when                          | Main fields                                                                                                                    |
+|-----------------------|-----------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+| `TradeExecutedEvent`  | Each trade                              | `tradeId`, `takerOrderId`, `fillNumber`, `symbol`, `buyOrderId`, `sellOrderId`, `takerSide`, `price`, `quantity`, `executedAt` |
+| `OrderRestedEvent`    | A GTC order's remainder enters the book | `orderId`                                                                                                                      |
+| `OrderCancelledEvent` | User cancel processed; IOC remainder    | `orderId`, `symbol`, `remainingQuantity`                                                                                       |
+
+- Events are published with Spring's `ApplicationEventPublisher` and handled with a plain **`@EventListener`**: synchronously, in the publisher's transaction. An exception in a listener rolls back the worker's transaction, so trade, order update and ledger postings are atomic.
+- **Not `@ApplicationModuleListener`.** That annotation runs the listener asynchronously after commit in a separate transaction, which would break the atomicity above. Changing it is an architectural decision, not a refactoring.
+- Event types live in `matching.event`, exposed as a `@NamedInterface`; `orders` depends on them, never the other way round.
+- Events carry facts only, never instructions or derived state such as "order completed".
+- A broker later changes the delivery, not the contract: the same events become messages, and the trade id lets `orders` deduplicate them. Atomicity is then replaced by idempotent consumers and eventual consistency between a trade and its order's status.
+
 ## Consequences
 
 **Positive**
@@ -294,7 +329,7 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - Funds are reserved before an order can trade, and a hold release is a single, terminal, idempotent posting.
 - A crash at any point leaves either the full result of one command (or one capped batch of fills) or nothing at all.
 - Placing and cancelling go through one ordered queue per symbol, so they cannot race.
-- The engine's state is fully inside `matching`, and `PLACE` carries everything it needs. Moving the book in-memory or behind Kafka replaces infrastructure, not the domain model.
+- The engine's state is fully inside `matching`, and `PLACE` carries everything it needs. `matching` depends on no other module. Moving the book in-memory or behind Kafka replaces infrastructure, not the domain model.
 
 **Negative / accepted trade-offs**
 
@@ -302,10 +337,15 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - Remaining quantity exists in two modules and must be reconciled (§15).
 - Cancellation is asynchronous (`202`); clients see the final state only after the worker processes it.
 - Large BUY orders lock the worst-case fee reserve.
+- `orders` carries order lifecycle, settlement and fees until a `settlement` module is split out.
 - The `orders`, `matching` and `ledger` modules share one database and one transaction. Moving `ledger` into a separate service later would require a saga.
 
 ## Alternatives considered
 
+- **Fee calculated in `matching` and stored in `matching.trades`.** Rejected (§13): the engine would need tariff knowledge it otherwise has no use for.
+- **Merging `OPEN` into `ACCEPTED`.** Rejected (§14): clients could not tell an order waiting for the engine from one resting in the book.
+- **`matching` posts `TRADE` and calls the `orders` API for executions.** Rejected (§3): `orders` and `matching` would depend on each other, and the engine would move money.
+- **Asynchronous listeners (`@ApplicationModuleListener`) now.** Rejected for Stage 1 (§16): trade and settlement would no longer be atomic.
 - **Order book in `orders.orders`.** Rejected (§3). Simpler while everything shares one database, but mixes engine state into the lifecycle table and must be undone for an in-memory book.
 - **Hold in a separate transaction (`REQUIRES_NEW`) plus a saga.** Rejected for Stage 1. It requires intermediate order states and compensation, and it takes a second pool connection while the first is still held. It becomes the right design once `ledger` has its own database.
 - **Trade numbers from a database sequence.** Rejected (§11): it loses the second line of defence against reprocessing bugs.

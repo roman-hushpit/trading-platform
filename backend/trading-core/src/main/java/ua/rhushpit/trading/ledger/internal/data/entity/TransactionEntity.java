@@ -14,6 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import ua.rhushpit.trading.ledger.model.TransactionType;
+import ua.rhushpit.trading.shared.data.BaseEntity;
 
 @Entity
 @Table(name = "transactions", schema = "ledger")
