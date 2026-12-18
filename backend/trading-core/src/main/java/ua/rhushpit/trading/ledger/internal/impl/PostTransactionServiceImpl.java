@@ -37,6 +37,8 @@ import ua.rhushpit.trading.ledger.internal.domain.Account;
 import ua.rhushpit.trading.ledger.internal.domain.Entry;
 import ua.rhushpit.trading.ledger.internal.domain.Transaction;
 import ua.rhushpit.trading.ledger.model.RejectionReason;
+import ua.rhushpit.trading.shared.data.AdvisoryLockManager;
+import ua.rhushpit.trading.shared.data.LockNamespace;
 import ua.rhushpit.trading.shared.retry.RetryExecutor;
 import ua.rhushpit.trading.shared.retry.RetryProfile;
 
@@ -50,6 +52,7 @@ public class PostTransactionServiceImpl implements PostTransactionService {
     private final TransactionRepository transactionRepository;
     private final TransactionMapper transactionMapper;
     private final AccountMapper accountMapper;
+    private final AdvisoryLockManager advisoryLockManager;
 
     public PostTransactionServiceImpl(
             RetryExecutor retryExecutor,
@@ -57,13 +60,15 @@ public class PostTransactionServiceImpl implements PostTransactionService {
             AccountRepository accountRepository,
             TransactionRepository transactionRepository,
             TransactionMapper transactionMapper,
-            AccountMapper accountMapper) {
+            AccountMapper accountMapper,
+            AdvisoryLockManager advisoryLockManager) {
         this.retryExecutor = retryExecutor;
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
         this.transactionMapper = transactionMapper;
         this.accountMapper = accountMapper;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.advisoryLockManager = advisoryLockManager;
     }
 
     @Override
@@ -89,6 +94,10 @@ public class PostTransactionServiceImpl implements PostTransactionService {
     }
 
     private PostingResult postTransactionally(PostTransactionCommand command) throws LedgerException {
+        // Under READ COMMITTED isolation, a concurrent transaction with the same reference can pass its reference check
+        // before the first one commits, then read the balances that commit produced, and return a false Rejected.
+        advisoryLockManager.acquireTransactionLock(
+                LockNamespace.TRANSACTION_POSTING, command.reference().hashCode());
         var result = checkExistingTransactionReference(command);
         if (result.isPresent()) {
             return result.get();
