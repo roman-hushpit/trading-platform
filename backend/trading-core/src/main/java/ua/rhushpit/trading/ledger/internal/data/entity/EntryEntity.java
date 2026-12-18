@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import ua.rhushpit.trading.ledger.model.Direction;
 import ua.rhushpit.trading.ledger.model.EntryType;
+import ua.rhushpit.trading.shared.data.BaseEntity;
 
 @Getter
 @Setter

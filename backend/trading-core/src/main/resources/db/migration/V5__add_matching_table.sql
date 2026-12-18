@@ -35,7 +35,7 @@ CREATE INDEX idx_matching_commands_pending
     ON matching.matching_commands (symbol, sequence)
     WHERE processed_at IS NULL;
 
-CREATE SEQUENCE IF NOT EXISTS matching.seq_book_entries_book_sequence AS BIGINT;
+CREATE SEQUENCE IF NOT EXISTS matching.seq_book_entries_sequence AS BIGINT;
 
 CREATE TABLE matching.book_entries
 (
@@ -78,12 +78,10 @@ CREATE TABLE matching.trades
     seller_user_id UUID        NOT NULL,
     price          BIGINT      NOT NULL,
     quantity       BIGINT         NOT NULL,
-    fee            BIGINT      NOT NULL,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT chk_trades_taker_side CHECK (taker_side IN ('BUY', 'SELL')),
     CONSTRAINT chk_trades_quantity CHECK ( quantity > 0 ),
     CONSTRAINT chk_trades_price CHECK ( price > 0 ),
-    CONSTRAINT chk_trades_fee CHECK ( fee >= 0 ),
     CONSTRAINT chk_trades_orders_differ CHECK ( taker_order_id != maker_order_id ),
     CONSTRAINT uq_trades_order_fill UNIQUE (taker_order_id, fill_no)
 );

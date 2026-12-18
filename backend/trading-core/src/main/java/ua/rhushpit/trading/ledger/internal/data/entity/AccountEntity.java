@@ -13,6 +13,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import ua.rhushpit.trading.ledger.model.AccountPurpose;
 import ua.rhushpit.trading.ledger.model.Direction;
+import ua.rhushpit.trading.shared.data.BaseEntity;
 
 @Entity
 @Table(name = "accounts", schema = "ledger")

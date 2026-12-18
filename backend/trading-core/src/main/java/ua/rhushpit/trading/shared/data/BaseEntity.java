@@ -1,4 +1,4 @@
-package ua.rhushpit.trading.ledger.internal.data.entity;
+package ua.rhushpit.trading.shared.data;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.GeneratedValue;
