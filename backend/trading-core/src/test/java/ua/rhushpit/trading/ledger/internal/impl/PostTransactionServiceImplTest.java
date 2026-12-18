@@ -4,6 +4,7 @@ import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -19,6 +20,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -43,6 +45,8 @@ import ua.rhushpit.trading.ledger.model.Direction;
 import ua.rhushpit.trading.ledger.model.EntryType;
 import ua.rhushpit.trading.ledger.model.RejectionReason;
 import ua.rhushpit.trading.ledger.model.TransactionType;
+import ua.rhushpit.trading.shared.data.AdvisoryLockManager;
+import ua.rhushpit.trading.shared.data.LockNamespace;
 import ua.rhushpit.trading.shared.retry.RetryExecutor;
 import ua.rhushpit.trading.shared.retry.RetryProfile;
 import ua.rhushpit.trading.shared.retry.RetryProperties;
@@ -58,6 +62,9 @@ class PostTransactionServiceImplTest {
 
     @Mock
     private AccountRepository accountRepository;
+
+    @Mock
+    private AdvisoryLockManager advisoryLockManager;
 
     private RetryExecutor retryExecutor;
 
@@ -77,7 +84,24 @@ class PostTransactionServiceImplTest {
                 accountRepository,
                 transactionRepository,
                 new TransactionMapper(),
-                new AccountMapper());
+                new AccountMapper(),
+                advisoryLockManager);
+    }
+
+    @Test
+    void shouldAcquireReferenceLockBeforeCheckingIdempotency() {
+        PostTransactionCommand command = depositCommand("deposit:1", 10_000L);
+        TransactionEntity existing = existingDepositEntity(UUID.randomUUID(), "deposit:1", 10_000L);
+        when(transactionRepository.findByReference("deposit:1")).thenReturn(Optional.of(existing));
+
+        service.post(command);
+
+        // The lock must come first: checking the reference without it lets a concurrent
+        // transaction with the same reference return a false Rejected (see the comment in the service).
+        InOrder inOrder = inOrder(advisoryLockManager, transactionRepository);
+        inOrder.verify(advisoryLockManager)
+                .acquireTransactionLock(LockNamespace.TRANSACTION_POSTING, "deposit:1".hashCode());
+        inOrder.verify(transactionRepository).findByReference("deposit:1");
     }
 
     @Test
