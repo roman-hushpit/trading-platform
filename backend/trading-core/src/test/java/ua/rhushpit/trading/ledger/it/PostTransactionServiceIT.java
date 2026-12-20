@@ -13,16 +13,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
-import ua.rhushpit.trading.TestcontainersConfiguration;
+import ua.rhushpit.trading.common.BaseIT;
 import ua.rhushpit.trading.ledger.PostTransactionCommand;
 import ua.rhushpit.trading.ledger.PostTransactionService;
 import ua.rhushpit.trading.ledger.Posted;
@@ -40,9 +37,7 @@ import ua.rhushpit.trading.ledger.model.TransactionType;
 import ua.rhushpit.trading.shared.retry.RetryExecutor;
 import ua.rhushpit.trading.shared.retry.RetryProfile;
 
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
-class PostTransactionServiceIT {
+class PostTransactionServiceIT extends BaseIT {
 
     // Системні акаунти з V2 seed
     private static final UUID TREASURY_USD = UUID.fromString("10000000-0000-0000-0000-000000000001");
@@ -64,14 +59,6 @@ class PostTransactionServiceIT {
 
     @Autowired
     private RetryExecutor retryExecutor;
-
-    @AfterEach
-    void cleanUp() {
-        // Без @Transactional rollback-у немає
-        jdbc.execute("TRUNCATE ledger.entries, ledger.transactions");
-        jdbc.update("DELETE FROM ledger.accounts WHERE owner_id <> ?", SYSTEM_OWNER);
-        jdbc.execute("UPDATE ledger.accounts SET balance = 0, version = 0");
-    }
 
     @Test
     void depositIncreasesTreasuryAndUserBalances() {
@@ -359,7 +346,9 @@ class PostTransactionServiceIT {
         assertLedgerReconciles();
     }
 
-    /** How orders/matching will call the ledger: caller owns the transaction AND the retry. */
+    /**
+     * How orders/matching will call the ledger: caller owns the transaction AND the retry.
+     */
     private PostingResult postAsCaller(PostTransactionCommand command) {
         return retryExecutor.execute(
                 RetryProfile.LEDGER_POSTING,

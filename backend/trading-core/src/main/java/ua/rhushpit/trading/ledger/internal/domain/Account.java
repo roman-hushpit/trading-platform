@@ -22,7 +22,7 @@ public record Account(
         for (var entry : entries) {
             newBalance = applyBalanceDirection(entry.direction(), newBalance, entry.amount());
         }
-        if (newBalance < 0 && !AccountPurpose.allowNegativeBalance(purpose)) {
+        if (newBalance < 0 && !purpose.isNegativeBalanceAllowed()) {
             throw new InsufficientFundsException(id, "Insufficient funds");
         }
         return new Account(id, purpose, assetCode, newBalance, normalBalance);
