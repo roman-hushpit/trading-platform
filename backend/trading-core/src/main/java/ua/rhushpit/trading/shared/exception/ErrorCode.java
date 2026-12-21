@@ -1,0 +1,13 @@
+package ua.rhushpit.trading.shared.exception;
+
+public enum ErrorCode {
+    ORDER_NOT_FOUND,
+    ACCOUNT_NOT_FOUND,
+    IDEMPOTENCY_CONFLICT,
+    CONCURRENCY_CONFLICT,
+    INVALID_ORDER,
+    UNSUPPORTED_ASSET,
+    UNSUPPORTED_ACCOUNT_PURPOSE,
+    INSUFFICIENT_FUNDS,
+    LEDGER_ERROR
+}
