@@ -1,11 +1,23 @@
 package ua.rhushpit.trading.ledger.exception;
 
-public class LedgerException extends RuntimeException {
+import ua.rhushpit.trading.shared.exception.DomainException;
+import ua.rhushpit.trading.shared.exception.ErrorCode;
+
+public class LedgerException extends DomainException {
+
     public LedgerException(String message) {
-        super(message);
+        super(ErrorCode.LEDGER_ERROR, message);
     }
 
     public LedgerException(String message, Throwable cause) {
-        super(message, cause);
+        super(ErrorCode.LEDGER_ERROR, message, cause);
+    }
+
+    protected LedgerException(ErrorCode errorCode, String message) {
+        super(errorCode, message);
+    }
+
+    protected LedgerException(ErrorCode errorCode, String message, Throwable cause) {
+        super(errorCode, message, cause);
     }
 }

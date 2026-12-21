@@ -2,9 +2,11 @@ package ua.rhushpit.trading.orders;
 
 import java.time.Instant;
 import java.util.UUID;
+import lombok.Builder;
 import ua.rhushpit.trading.shared.model.Side;
 import ua.rhushpit.trading.shared.model.TimeInForce;
 
+@Builder
 public record OrderDetails(
         UUID id,
         String clientOrderId,

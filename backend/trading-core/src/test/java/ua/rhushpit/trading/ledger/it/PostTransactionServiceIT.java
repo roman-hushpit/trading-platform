@@ -39,12 +39,6 @@ import ua.rhushpit.trading.shared.retry.RetryProfile;
 
 class PostTransactionServiceIT extends BaseIT {
 
-    // Системні акаунти з V2 seed
-    private static final UUID TREASURY_USD = UUID.fromString("10000000-0000-0000-0000-000000000001");
-    private static final UUID FEES_USD = UUID.fromString("10000000-0000-0000-0000-000000000002");
-    private static final UUID TREASURY_AAPL = UUID.fromString("10000000-0000-0000-0000-000000000003");
-    private static final UUID SYSTEM_OWNER = UUID.fromString("00000000-0000-0000-0000-000000000001");
-
     @Autowired
     private PostTransactionService service;
 
@@ -435,20 +429,5 @@ class PostTransactionServiceIT extends BaseIT {
         assertThat(accountRepository.findById(accountId).orElseThrow().getBalance())
                 .as("balance of %s", accountId)
                 .isEqualTo(expected);
-    }
-
-    /**
-     * Інваріант з ADR: кешований баланс кожного акаунта == сума його entries за правилом проведення.
-     */
-    private void assertLedgerReconciles() {
-        List<String> mismatches = jdbc.queryForList("""
-                SELECT a.id::text
-                FROM ledger.accounts a
-                LEFT JOIN ledger.entries e ON e.account_id = a.id
-                GROUP BY a.id, a.balance
-                HAVING a.balance <> COALESCE(SUM(
-                    CASE WHEN e.direction = a.normal_balance THEN e.amount ELSE -e.amount END), 0)
-                """, String.class);
-        assertThat(mismatches).as("accounts whose balance != sum of entries").isEmpty();
     }
 }
