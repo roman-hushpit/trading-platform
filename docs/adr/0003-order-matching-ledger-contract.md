@@ -1,7 +1,7 @@
 # ADR 0003: Order placement, matching and ledger contract
 
 - **Status:** Accepted
-- **Date:** 2026-12-12 (revised 2026-12-17: order book moved to `matching`; revised 2026-12-18: `matching` isolated, settlement and fees in `orders`, synchronous events incl. `OrderRestedEvent`)
+- **Date:** 2026-12-12 (revised 2026-12-17: order book moved to `matching`; revised 2026-12-18: `matching` isolated, settlement and fees in `orders`, synchronous events incl. `OrderRestedEvent`; revised 2026-12-23: worker loop, executor, failure policy, retry profiles, event registry)
 - **Deciders:** Roman Hushpit
 - **Related:** [ADR 0002 — Ledger model and order holds](0002-ledger-model-and-order-holds.md) (amended by §13)
 
@@ -128,9 +128,10 @@ The database is the queue. The event is only a wake-up signal.
 
 - **`PLACE` carries all order data the engine needs.** `matching` never reads `orders` while processing, so a broker between the modules later changes the transport, not the logic.
 - `UNIQUE (order_id, type)`: at most one `PLACE` and one `CANCEL` per order.
-- `MatchingCommandQueued(symbol)` is published through the **Spring Modulith event publication registry**, in the same transaction as the command. It only wakes the symbol's worker.
+- `MatchingCommandQueued(symbol)` is published through the **Spring Modulith event publication registry**, in the same transaction as the command. It only wakes the symbol's worker. It is internal to `matching` and handled by an `@ApplicationModuleListener`: the worker must wake **after** commit, otherwise it would not see the command yet. This differs on purpose from the settlement events in §16, which must run inside the worker's transaction.
+- The registry table `event_publication` is created by a Flyway migration like the rest of the schema, not by Spring Modulith's schema initialization. Completed publications are deleted (`completion-mode: delete`): the registry is a delivery mechanism, not an audit record.
 - Setting `processed_at` happens in the same transaction as the command's effects, so it is the **processing marker**: a re-delivered event finds nothing to do.
-- On startup, every worker processes existing unprocessed commands, so a missed event cannot leave a command stuck.
+- On startup (`ApplicationReadyEvent`), every symbol with unprocessed commands is scheduled, so a missed event cannot leave a command stuck. This is required, not optional: the registry marks the wake-up event completed as soon as the listener has handed the symbol to the executor, not after the command is processed. A crash in between is covered only by this startup scan.
 - **`sequence` only defines the order in which the worker picks up visible commands.** Values are assigned at INSERT but become visible at COMMIT, so command N+1 can become visible before command N. The worker therefore always selects `processed_at IS NULL ORDER BY sequence` (partial index `idx_matching_commands_pending`) and never keeps a high-water mark ("processed up to N"): a late-committing command would be skipped forever, leaving its funds on hold.
 - Placing and cancelling go through one queue per symbol, so a cancel can never race with matching of the same order.
 
@@ -178,17 +179,23 @@ Reasoning for the database as the book in Stage 1: build a mechanism that works 
 
 At any moment, exactly one worker processes commands for a given symbol. Without this, row locks would keep data safe, but two concurrent takers would be processed in a non-deterministic order, breaking price-time priority.
 
-| Stage | Mechanism |
-|---|---|
-| Stage 1 (one instance) | Fixed pool of single-threaded workers; worker = `hash(symbol) % N` |
-| Several instances | Per-symbol ownership via Postgres advisory lock (`pg_try_advisory_lock`) |
-| Broker | Kafka topic partitioned by `symbol`; the partition owner is the worker |
+| Stage                  | Mechanism                                                                                                    |
+|------------------------|--------------------------------------------------------------------------------------------------------------|
+| Stage 1 (one instance) | `KeyedSerialExecutor`: one virtual thread per active symbol, a per-symbol lock and a coalescing "dirty" flag |
+| Several instances      | Per-symbol ownership via Postgres advisory lock (`pg_try_advisory_lock`)                                     |
+| Broker                 | Kafka topic partitioned by `symbol`; the partition owner is the worker                                       |
 
-Changing `N` re-maps most symbols to other workers, so it is not safe while running. Kafka partition rebalancing solves this, which makes Kafka the natural next step.
+**Stage 1 executor.** A wake-up sets the symbol's dirty flag; if it was already set, the call returns, so a burst of signals collapses into one follow-up pass. Otherwise it submits a task that takes the symbol's lock and drains while the flag can be reset (`while (dirty.getAndSet(false)) process(symbol)`). A signal that arrives during a pass is never lost: either the running loop sees the flag, or the next task waits for the lock. This replaces the earlier "fixed pool, `hash(symbol) % N`" design: there is no `N` to resize, an idle symbol costs nothing, and a busy symbol cannot delay others that happen to share its worker.
+
+The executor guarantees single ownership only inside one JVM. Several instances need the advisory-lock row above.
 
 ### 9. Processing a command
 
-Processing one command happens in **one database transaction**, wrapped in the shared retry (§10). If anything fails, the whole transaction rolls back and the command stays unprocessed.
+Processing one command happens in **one database transaction**, wrapped in the worker's retry (§10). If anything fails, the whole transaction rolls back and the command stays unprocessed.
+
+**Worker loop.** The worker processes **one command per iteration**: in a new transaction it selects the symbol's first unprocessed command (`processed_at IS NULL ORDER BY sequence LIMIT 1`), processes it and commits. It stops when no command is left. It never iterates over a list read in advance: a list snapshot would let the next command run while a capped `PLACE` (below) is still unfinished, and would miss commands committed during the pass.
+
+The loop terminates because every iteration makes progress: it either marks a command processed, or (fill cap) records 100 trades, each of which reduces the taker's finite remaining quantity.
 
 **`PLACE` (the order is the taker):**
 
@@ -204,7 +211,17 @@ Processing one command happens in **one database transaction**, wrapped in the s
    - fully filled → nothing to insert.
 4. Set `processed_at`.
 
-**Fill cap: at most 100 trades per transaction.** If the taker still crosses the book after 100 fills, the transaction commits those fills but leaves the `PLACE` command **unprocessed**, so the next iteration continues from where it stopped. No other command for the symbol runs in between, so price-time priority holds.
+**Fill cap: at most 100 trades per transaction.** If the taker still crosses the book after 100 fills, the transaction commits those fills but leaves the `PLACE` command **unprocessed**. It is still the first unprocessed command, so the next iteration selects it again and continues from where it stopped. No other command for the symbol runs in between, so price-time priority holds.
+
+**Remaining quantity of the taker** is always derived as `quantity − SUM(quantity)` over the taker's rows in `matching.trades`, never taken from the command. This is what makes a continued pass after the fill cap correct, and, like `fillNo` (§11), it is derived from committed facts.
+
+**Failure policy (poison command).** A command whose processing still fails after the worker's retries is **not skipped**: commands of one symbol must run in order, so skipping would break price-time priority or let a cancel overtake its place. Instead the worker stops the symbol loudly:
+
+- logs an `ERROR` with the symbol, command `sequence`, type, `orderId` and `userId`, with the cause;
+- increments the counter `matching.worker.failures{symbol}`;
+- stops draining that symbol. The command stays first in the queue.
+
+Other symbols are not affected. Each new wake-up for the stopped symbol tries the command again (one retry cycle and one more `ERROR` per signal); nothing retries in a loop. Unblocking needs an operator: fix the cause (data or code) and let the next signal or a restart pick the command up. This head-of-line blocking is accepted: for an exchange, a halted instrument is safer than wrong execution order.
 
 **`CANCEL`:** if the order has a book entry, delete it and publish `OrderCancelledEvent`. If it has none (already filled), the command is a no-op. Its `PLACE` always has a lower `sequence` and is processed first, because a cancel can only be enqueued after the order exists.
 
@@ -218,6 +235,15 @@ Processing one command happens in **one database transaction**, wrapped in the s
 |-------------------------------------|---------------------------------------------------------|-------|------------------------------------------------------------------------------------------------------|
 | `post(command)`                     | Owns a new transaction; fails fast if called inside one | Yes   | Standalone flows, e.g. deposits                                                                      |
 | `postInCurrentTransaction(command)` | Joins the caller's (`MANDATORY`)                        | No    | `orders`: `POST /orders` and its event listeners, which run inside the matching worker's transaction |
+
+**Retry profiles** (`RetryProfile`; exception lists in code, counts and delays in configuration):
+
+| Profile                | Retries on                                                               | Used by                                    |
+|------------------------|--------------------------------------------------------------------------|--------------------------------------------|
+| `CONCURRENCY_CONFLICT` | optimistic-lock failure, pessimistic-lock failure, integrity violation   | `POST /orders`, `ledger.post()`            |
+| `MATCHING_WORKER`      | optimistic-lock failure, pessimistic-lock failure                        | The matching worker                        |
+
+The worker does **not** retry integrity violations. In request flows they are real races (two requests with the same idempotency key). In the worker there is no concurrent writer for the symbol, so a constraint violation (for example on `UNIQUE (taker_order_id, fill_no)` or on a book entry's `order_id`) is a deterministic bug; retrying it only delays the failure policy (§9). Lock conflicts remain possible, because `orders` rows touched by settlement listeners can also be updated by request flows such as cancellation.
 
 - Optimistic-lock and unique-violation conflicts surface at the caller's flush/commit, so only the transaction owner can retry them.
 - Callers wrap their entire use case in the shared `RetryExecutor` (`shared` module). Which exceptions are retryable is defined in code (`RetryProfile`); only counts and delays are configured.
@@ -320,6 +346,7 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - **Not `@ApplicationModuleListener`.** That annotation runs the listener asynchronously after commit in a separate transaction, which would break the atomicity above. Changing it is an architectural decision, not a refactoring.
 - Event types live in `matching.event`, exposed as a `@NamedInterface`; `orders` depends on them, never the other way round.
 - Events carry facts only, never instructions or derived state such as "order completed".
+- The internal wake-up event `MatchingCommandQueued` is the one exception to the synchronous rule, by design (§6): it carries no state and only triggers the worker after commit.
 - A broker later changes the delivery, not the contract: the same events become messages, and the trade id lets `orders` deduplicate them. Atomicity is then replaced by idempotent consumers and eventual consistency between a trade and its order's status.
 
 ## Consequences
@@ -338,6 +365,7 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - Cancellation is asynchronous (`202`); clients see the final state only after the worker processes it.
 - Large BUY orders lock the worst-case fee reserve.
 - `orders` carries order lifecycle, settlement and fees until a `settlement` module is split out.
+- A poison command halts its whole symbol until an operator intervenes (§9).
 - The `orders`, `matching` and `ledger` modules share one database and one transaction. Moving `ledger` into a separate service later would require a saga.
 
 ## Alternatives considered
@@ -352,4 +380,7 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - **In-memory order book now.** Deferred until the benchmark trigger in §7 fires.
 - **Polling every N seconds as the only mechanism.** Rejected as the primary mechanism, because it adds up to N seconds of latency and loads the database for nothing. Kept as the startup and recovery path (§6).
 - **Synchronous cancel outside the worker.** Rejected: it would race with matching of the same order.
+- **Fixed worker pool with `hash(symbol) % N`.** Replaced by the per-symbol executor (§8): no resizing problem, and symbols do not queue behind unrelated busy ones.
+- **Skipping or parking a poison command (dead-letter).** Rejected for Stage 1 (§9): it breaks per-symbol ordering. Revisit together with an operator tool for inspecting and resolving halted symbols.
+- **Retrying integrity violations in the worker.** Rejected (§10): in the worker they are bugs, not races.
 - **Frequent Batch Auctions now.** Deferred. The command contract keeps it possible (§1).

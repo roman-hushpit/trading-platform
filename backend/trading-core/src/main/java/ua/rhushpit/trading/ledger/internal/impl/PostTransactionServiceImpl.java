@@ -79,7 +79,8 @@ public class PostTransactionServiceImpl implements PostTransactionService {
         }
         try {
             return retryExecutor.execute(
-                    RetryProfile.LEDGER_POSTING, () -> transactionTemplate.execute(_ -> postTransactionally(command)));
+                    RetryProfile.CONCURRENCY_CONFLICT,
+                    () -> transactionTemplate.execute(_ -> postTransactionally(command)));
         } catch (ObjectOptimisticLockingFailureException ex) {
             throw new ConcurrencyRetryExhaustedException("Failed after retries", ex);
         } catch (DataIntegrityViolationException ex) {

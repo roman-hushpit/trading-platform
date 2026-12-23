@@ -51,7 +51,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public OrderResponse placeOrder(CreateOrderRequest order, PlatformUser user) {
         return retryExecutor.execute(
-                RetryProfile.LEDGER_POSTING,
+                RetryProfile.CONCURRENCY_CONFLICT,
                 () -> transactionTemplate.execute((_) -> {
                     Optional<OrderEntity> existingOrder =
                             orderRepository.findByClientOrderIdAndUserId(order.clientOrderId(), user.id());

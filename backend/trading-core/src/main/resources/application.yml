@@ -6,10 +6,17 @@ spring:
     compose:
       lifecycle-management: start-only
       file: '../../infra/compose.yaml'
+  modulith:
+    events:
+      completion-mode: delete
 app:
   retry:
     profiles:
-      LEDGER_POSTING:
+      CONCURRENCY_CONFLICT:
+        max-retries: 2
+        delay: 100ms
+        multiplier: 1.0
+      MATCHING_WORKER:
         max-retries: 2
         delay: 100ms
         multiplier: 1.0

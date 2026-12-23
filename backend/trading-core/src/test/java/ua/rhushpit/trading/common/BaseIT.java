@@ -27,6 +27,8 @@ public abstract class BaseIT {
 
     @BeforeEach
     void cleanUp() {
+        jdbcTemplate.execute("DELETE FROM event_publication");
+
         jdbcTemplate.execute("DELETE FROM matching.trades");
         jdbcTemplate.execute("DELETE FROM matching.book_entries");
         jdbcTemplate.execute("DELETE FROM matching.matching_commands");

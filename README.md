@@ -129,6 +129,7 @@ Significant decisions are recorded as ADRs in [`docs/adr`](docs/adr/README.md).
 |-------------------------------------------------------|-------------------------------------------------------------|----------|
 | [0001](docs/adr/0001-modular-monolith-first.md)       | Start as a modular monolith                                 | Accepted |
 | [0002](docs/adr/0002-ledger-model-and-order-holds.md) | Double-Entry Ledger Model, Balance Caching, and Order Holds | Accepted | 
+| [0003](docs/adr/0003-order-matching-ledger-contract.md) | Order placement, matching and ledger contract | Accepted | 
 
 ## Roadmap
 
