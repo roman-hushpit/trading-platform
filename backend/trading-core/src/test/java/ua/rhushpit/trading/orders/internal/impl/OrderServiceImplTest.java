@@ -77,7 +77,7 @@ class OrderServiceImplTest {
     @BeforeEach
     void setUp() {
         lenient()
-                .when(retryExecutor.execute(eq(RetryProfile.LEDGER_POSTING), any()))
+                .when(retryExecutor.execute(eq(RetryProfile.CONCURRENCY_CONFLICT), any()))
                 .thenAnswer(inv -> inv.<Supplier<?>>getArgument(1).get());
         lenient().when(transactionTemplate.execute(any())).thenAnswer(inv -> {
             TransactionCallback<?> callback = inv.getArgument(0);

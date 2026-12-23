@@ -8,10 +8,11 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 @Getter
 public enum RetryProfile {
-    LEDGER_POSTING(List.of(
+    CONCURRENCY_CONFLICT(List.of(
             ObjectOptimisticLockingFailureException.class,
             DataIntegrityViolationException.class,
-            PessimisticLockingFailureException.class));
+            PessimisticLockingFailureException.class)),
+    MATCHING_WORKER(List.of(ObjectOptimisticLockingFailureException.class, PessimisticLockingFailureException.class));
 
     private final List<Class<? extends Throwable>> includes;
 

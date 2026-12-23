@@ -345,7 +345,7 @@ class PostTransactionServiceIT extends BaseIT {
      */
     private PostingResult postAsCaller(PostTransactionCommand command) {
         return retryExecutor.execute(
-                RetryProfile.LEDGER_POSTING,
+                RetryProfile.CONCURRENCY_CONFLICT,
                 () -> transactionTemplate.execute(_ -> service.postInCurrentTransaction(command)));
     }
 

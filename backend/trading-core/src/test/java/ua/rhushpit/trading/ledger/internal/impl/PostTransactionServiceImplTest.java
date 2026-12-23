@@ -75,8 +75,9 @@ class PostTransactionServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        retryExecutor = new SpringRetryExecutor(new RetryProperties(
-                Map.of(RetryProfile.LEDGER_POSTING, new RetryProperties.ProfileConfig(2, Duration.ZERO, 1.0))));
+        retryExecutor = new SpringRetryExecutor(new RetryProperties(Map.of(
+                RetryProfile.CONCURRENCY_CONFLICT, new RetryProperties.ProfileConfig(2, Duration.ZERO, 1.0),
+                RetryProfile.MATCHING_WORKER, new RetryProperties.ProfileConfig(2, Duration.ZERO, 1.0))));
 
         service = new PostTransactionServiceImpl(
                 retryExecutor,
