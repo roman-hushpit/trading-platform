@@ -22,10 +22,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.ledger.AccountService;
+import ua.rhushpit.trading.ledger.AssetService;
 import ua.rhushpit.trading.ledger.PostTransactionCommand;
 import ua.rhushpit.trading.ledger.PostTransactionService;
 import ua.rhushpit.trading.ledger.Posted;
 import ua.rhushpit.trading.ledger.Rejected;
+import ua.rhushpit.trading.ledger.exception.UnsupportedAssetException;
 import ua.rhushpit.trading.ledger.model.AccountPurpose;
 import ua.rhushpit.trading.ledger.model.Direction;
 import ua.rhushpit.trading.ledger.model.EntryType;
@@ -53,6 +55,8 @@ class OrderServiceImplTest {
 
     private static final UUID USER_ID = UUID.fromString("20000000-0000-0000-0000-000000000001");
     private static final PlatformUser USER = new PlatformUser(USER_ID);
+    private static final String AAPL = "AAPL";
+    private static final String USD = "USD";
 
     @Mock
     private RetryExecutor retryExecutor;
@@ -72,6 +76,9 @@ class OrderServiceImplTest {
     @Mock
     private OrderRepository orderRepository;
 
+    @Mock
+    private AssetService assetService;
+
     private OrderServiceImpl service;
 
     @BeforeEach
@@ -84,7 +91,7 @@ class OrderServiceImplTest {
             return callback.doInTransaction(null);
         });
         lenient().when(orderRepository.saveAndFlush(any(OrderEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-
+        lenient().when(assetService.isTradableAsset(AAPL)).thenReturn(true);
         service = new OrderServiceImpl(
                 retryExecutor,
                 transactionTemplate,
@@ -92,13 +99,28 @@ class OrderServiceImplTest {
                 matchingService,
                 postTransactionService,
                 orderRepository,
-                new OrderMapper());
+                new OrderMapper(),
+                assetService);
+    }
+
+    @Test
+    void shouldRejectNonTradableSymbolBeforeTouchingLedger() {
+        CreateOrderRequest request =
+                new CreateOrderRequest("client-usd-1", USD, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+        when(orderRepository.findByClientOrderIdAndUserId("client-usd-1", USER_ID))
+                .thenReturn(Optional.empty());
+        when(assetService.isTradableAsset(USD)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.placeOrder(request, USER)).isInstanceOf(UnsupportedAssetException.class);
+
+        verifyNoInteractions(accountService, postTransactionService, matchingService);
+        verify(orderRepository, never()).saveAndFlush(any());
     }
 
     @Test
     void shouldCalculateBuyHoldWithWorstCaseFeeAndAcceptOrder() {
-        CreateOrderRequest request = new CreateOrderRequest(
-                "client-buy-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+        CreateOrderRequest request =
+                new CreateOrderRequest("client-buy-1", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
         UUID userUsdId = UUID.randomUUID();
         UUID holdUsdId = UUID.randomUUID();
@@ -106,11 +128,11 @@ class OrderServiceImplTest {
 
         when(orderRepository.findByClientOrderIdAndUserId("client-buy-1", USER_ID))
                 .thenReturn(Optional.empty());
-        when(accountService.getOrCreateUserAccount(USER_ID, "USD", AccountPurpose.USER))
+        when(accountService.getOrCreateUserAccount(USER_ID, USD, AccountPurpose.USER))
                 .thenReturn(userUsdId);
-        when(accountService.getOrCreateUserAccount(USER_ID, "USD", AccountPurpose.HOLD))
+        when(accountService.getOrCreateUserAccount(USER_ID, USD, AccountPurpose.HOLD))
                 .thenReturn(holdUsdId);
-        when(accountService.getOrCreateUserAccount(USER_ID, "AAPL", AccountPurpose.USER))
+        when(accountService.getOrCreateUserAccount(USER_ID, AAPL, AccountPurpose.USER))
                 .thenReturn(userAaplId);
         when(postTransactionService.postInCurrentTransaction(any())).thenReturn(new Posted(UUID.randomUUID(), false));
 
@@ -142,7 +164,7 @@ class OrderServiceImplTest {
     @Test
     void shouldCalculateSellHoldAsShareQuantityAndAcceptOrder() {
         CreateOrderRequest request = new CreateOrderRequest(
-                "client-sell-1", "AAPL", Side.SELL, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-sell-1", AAPL, Side.SELL, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
         UUID userAaplId = UUID.randomUUID();
         UUID holdAaplId = UUID.randomUUID();
@@ -150,11 +172,11 @@ class OrderServiceImplTest {
 
         when(orderRepository.findByClientOrderIdAndUserId("client-sell-1", USER_ID))
                 .thenReturn(Optional.empty());
-        when(accountService.getOrCreateUserAccount(USER_ID, "AAPL", AccountPurpose.USER))
+        when(accountService.getOrCreateUserAccount(USER_ID, AAPL, AccountPurpose.USER))
                 .thenReturn(userAaplId);
-        when(accountService.getOrCreateUserAccount(USER_ID, "AAPL", AccountPurpose.HOLD))
+        when(accountService.getOrCreateUserAccount(USER_ID, AAPL, AccountPurpose.HOLD))
                 .thenReturn(holdAaplId);
-        when(accountService.getOrCreateUserAccount(USER_ID, "USD", AccountPurpose.USER))
+        when(accountService.getOrCreateUserAccount(USER_ID, USD, AccountPurpose.USER))
                 .thenReturn(userUsdId);
         when(postTransactionService.postInCurrentTransaction(any())).thenReturn(new Posted(UUID.randomUUID(), false));
 
@@ -175,7 +197,7 @@ class OrderServiceImplTest {
     @Test
     void shouldThrowInvalidOrderExceptionWhenBuyHoldAmountOverflowsLong() {
         CreateOrderRequest overflowRequest = new CreateOrderRequest(
-                "client-overflow-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, Long.MAX_VALUE / 2, 10L);
+                "client-overflow-1", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, Long.MAX_VALUE / 2, 10L);
 
         when(orderRepository.findByClientOrderIdAndUserId("client-overflow-1", USER_ID))
                 .thenReturn(Optional.empty());
@@ -192,7 +214,7 @@ class OrderServiceImplTest {
         long quantity = 1_000_000_000L;
         long limitPrice = (Long.MAX_VALUE - 50L) / quantity;
         CreateOrderRequest overflowRequest = new CreateOrderRequest(
-                "client-overflow-fee", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, quantity, limitPrice);
+                "client-overflow-fee", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, quantity, limitPrice);
 
         when(orderRepository.findByClientOrderIdAndUserId("client-overflow-fee", USER_ID))
                 .thenReturn(Optional.empty());
@@ -206,15 +228,15 @@ class OrderServiceImplTest {
     @Test
     void shouldSaveRejectedOrderAndSkipMatchingWhenLedgerRejectsHold() {
         CreateOrderRequest request = new CreateOrderRequest(
-                "client-reject-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-reject-1", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
         UUID userUsdId = UUID.randomUUID();
         when(orderRepository.findByClientOrderIdAndUserId("client-reject-1", USER_ID))
                 .thenReturn(Optional.empty());
-        when(accountService.getOrCreateUserAccount(USER_ID, "USD", AccountPurpose.USER))
+        when(accountService.getOrCreateUserAccount(USER_ID, USD, AccountPurpose.USER))
                 .thenReturn(userUsdId);
-        when(accountService.getOrCreateUserAccount(USER_ID, "USD", AccountPurpose.HOLD))
+        when(accountService.getOrCreateUserAccount(USER_ID, USD, AccountPurpose.HOLD))
                 .thenReturn(UUID.randomUUID());
-        when(accountService.getOrCreateUserAccount(USER_ID, "AAPL", AccountPurpose.USER))
+        when(accountService.getOrCreateUserAccount(USER_ID, AAPL, AccountPurpose.USER))
                 .thenReturn(UUID.randomUUID());
         when(postTransactionService.postInCurrentTransaction(any()))
                 .thenReturn(new Rejected(RejectionReason.INSUFFICIENT_FUNDS, userUsdId));
@@ -228,7 +250,7 @@ class OrderServiceImplTest {
     @Test
     void shouldReturnExistingOrderWithoutPostingWhenIdempotentReplay() {
         CreateOrderRequest request = new CreateOrderRequest(
-                "client-replay-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-replay-1", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
         UUID existingOrderId = UUID.randomUUID();
         OrderEntity existing = new OrderEntity(existingOrderId);
         existing.setClientOrderId("client-replay-1");
@@ -236,7 +258,7 @@ class OrderServiceImplTest {
         existing.setType(OrderType.LIMIT);
         existing.setTimeInForce(TimeInForce.GTC);
         existing.setStatus(OrderStatus.OPEN);
-        existing.setSymbol("AAPL");
+        existing.setSymbol(AAPL);
         existing.setSide(Side.BUY);
         existing.setLimitPrice(15_000L);
         existing.setQuantity(10L);
@@ -249,19 +271,20 @@ class OrderServiceImplTest {
         assertThat(response.order().status()).isEqualTo(OrderStatus.OPEN);
         verifyNoInteractions(accountService, postTransactionService, matchingService);
         verify(orderRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(assetService);
     }
 
     @Test
     void shouldThrowConflictWhenSameClientOrderIdHasDifferentPayload() {
         CreateOrderRequest request = new CreateOrderRequest(
-                "client-conflict-1", "AAPL", Side.SELL, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-conflict-1", AAPL, Side.SELL, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
         OrderEntity existing = new OrderEntity(UUID.randomUUID());
         existing.setClientOrderId("client-conflict-1");
         existing.setUserId(USER_ID);
         existing.setType(OrderType.LIMIT);
         existing.setTimeInForce(TimeInForce.GTC);
         existing.setStatus(OrderStatus.OPEN);
-        existing.setSymbol("AAPL");
+        existing.setSymbol(AAPL);
         existing.setSide(Side.BUY); // differs from SELL
         existing.setLimitPrice(15_000L);
         existing.setQuantity(10L);

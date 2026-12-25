@@ -155,7 +155,10 @@ public class PostTransactionServiceImpl implements PostTransactionService {
             AccountEntity accountEntity = accounts.get(account.id());
             accountEntity.setBalance(account.balance());
         });
-        accountRepository.saveAll(accounts.values());
+
+        // Accounts will be saved in order of their ids, because they are fetched in order of their ids
+        // and put into persistence context, blocking order guarantee by hibernate.order_updates
+        accountRepository.saveAllAndFlush(accounts.values());
     }
 
     private List<Entry> buildEntries(
@@ -178,7 +181,7 @@ public class PostTransactionServiceImpl implements PostTransactionService {
         Set<UUID> accountIds = command.entries().stream()
                 .map(PostTransactionCommand.EntryLine::accountId)
                 .collect(Collectors.toSet());
-        List<AccountEntity> existingAccounts = accountRepository.findAllById(accountIds);
+        List<AccountEntity> existingAccounts = accountRepository.findAllByIdInOrderByIdAsc(accountIds);
         if (existingAccounts.size() != accountIds.size()) {
             throw new AccountNotFoundException("Account not found");
         }

@@ -113,7 +113,7 @@ class PostTransactionServiceImplTest {
 
         UUID savedTxId = UUID.randomUUID();
         when(transactionRepository.findByReference("deposit:1")).thenReturn(Optional.empty());
-        when(accountRepository.findAllById(Set.of(TREASURY_USD_ID, ALICE_USD_ID)))
+        when(accountRepository.findAllByIdInOrderByIdAsc(Set.of(TREASURY_USD_ID, ALICE_USD_ID)))
                 .thenReturn(List.of(treasury, alice));
         when(transactionRepository.save(any(TransactionEntity.class))).thenAnswer(invocation -> {
             TransactionEntity entity = invocation.getArgument(0);
@@ -126,7 +126,7 @@ class PostTransactionServiceImplTest {
         assertThat(result).isEqualTo(new Posted(savedTxId, false));
         assertThat(treasury.getBalance()).isEqualTo(10_000L);
         assertThat(alice.getBalance()).isEqualTo(15_000L);
-        verify(accountRepository).saveAll(anyIterable());
+        verify(accountRepository).saveAllAndFlush(anyIterable());
         verify(transactionRepository).save(any(TransactionEntity.class));
     }
 
@@ -141,7 +141,7 @@ class PostTransactionServiceImplTest {
         PostingResult result = service.post(command);
 
         assertThat(result).isEqualTo(new Posted(existingTxId, true));
-        verify(accountRepository, never()).findAllById(any());
+        verify(accountRepository, never()).findAllByIdInOrderByIdAsc(any());
         verify(accountRepository, never()).saveAll(any());
         verify(transactionRepository, never()).save(any());
     }
@@ -165,7 +165,7 @@ class PostTransactionServiceImplTest {
         AccountEntity treasury = accountEntity(TREASURY_USD_ID, AccountPurpose.TREASURY, "USD", Direction.DEBIT, 0L);
 
         when(transactionRepository.findByReference("deposit:1")).thenReturn(Optional.empty());
-        when(accountRepository.findAllById(Set.of(TREASURY_USD_ID, ALICE_USD_ID)))
+        when(accountRepository.findAllByIdInOrderByIdAsc(Set.of(TREASURY_USD_ID, ALICE_USD_ID)))
                 .thenReturn(List.of(treasury)); // Alice's account missing
 
         assertThatThrownBy(() -> service.post(command)).isInstanceOf(AccountNotFoundException.class);
@@ -187,7 +187,7 @@ class PostTransactionServiceImplTest {
         AccountEntity aliceHold = accountEntity(aliceHoldId, AccountPurpose.HOLD, "USD", Direction.CREDIT, 0L);
 
         when(transactionRepository.findByReference("order:1:hold")).thenReturn(Optional.empty());
-        when(accountRepository.findAllById(Set.of(ALICE_USD_ID, aliceHoldId)))
+        when(accountRepository.findAllByIdInOrderByIdAsc(Set.of(ALICE_USD_ID, aliceHoldId)))
                 .thenReturn(List.of(aliceUser, aliceHold));
 
         PostingResult result = service.post(holdCommand);
@@ -205,9 +205,9 @@ class PostTransactionServiceImplTest {
         UUID savedTxId = UUID.randomUUID();
 
         when(transactionRepository.findByReference("deposit:1")).thenReturn(Optional.empty());
-        when(accountRepository.findAllById(Set.of(TREASURY_USD_ID, ALICE_USD_ID)))
+        when(accountRepository.findAllByIdInOrderByIdAsc(Set.of(TREASURY_USD_ID, ALICE_USD_ID)))
                 .thenReturn(List.of(treasury, alice));
-        when(accountRepository.saveAll(anyIterable()))
+        when(accountRepository.saveAllAndFlush(anyIterable()))
                 .thenThrow(new ObjectOptimisticLockingFailureException(AccountEntity.class, ALICE_USD_ID))
                 .thenAnswer(invocation -> new ArrayList<>(invocation.getArgument(0)));
         when(transactionRepository.save(any(TransactionEntity.class))).thenAnswer(invocation -> {
@@ -219,7 +219,7 @@ class PostTransactionServiceImplTest {
         PostingResult result = service.post(command);
 
         assertThat(result).isEqualTo(new Posted(savedTxId, false));
-        verify(accountRepository, times(2)).saveAll(anyIterable());
+        verify(accountRepository, times(2)).saveAllAndFlush(anyIterable());
         verify(transactionRepository, times(1)).save(any(TransactionEntity.class));
     }
 
@@ -230,13 +230,13 @@ class PostTransactionServiceImplTest {
         AccountEntity alice = accountEntity(ALICE_USD_ID, AccountPurpose.USER, "USD", Direction.CREDIT, 0L);
 
         when(transactionRepository.findByReference("deposit:1")).thenReturn(Optional.empty());
-        when(accountRepository.findAllById(Set.of(TREASURY_USD_ID, ALICE_USD_ID)))
+        when(accountRepository.findAllByIdInOrderByIdAsc(Set.of(TREASURY_USD_ID, ALICE_USD_ID)))
                 .thenReturn(List.of(treasury, alice));
-        when(accountRepository.saveAll(anyIterable()))
+        when(accountRepository.saveAllAndFlush(anyIterable()))
                 .thenThrow(new ObjectOptimisticLockingFailureException(AccountEntity.class, ALICE_USD_ID));
         assertThatThrownBy(() -> service.post(command)).isInstanceOf(ConcurrencyRetryExhaustedException.class);
         // Initial attempt + 2 retries = 3 total attempts
-        verify(accountRepository, times(3)).saveAll(anyIterable());
+        verify(accountRepository, times(3)).saveAllAndFlush(anyIterable());
         verify(transactionRepository, never()).save(any());
     }
 

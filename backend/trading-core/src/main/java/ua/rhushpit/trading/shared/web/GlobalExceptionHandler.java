@@ -41,7 +41,7 @@ public class GlobalExceptionHandler {
 
     private HttpStatus resolveHttpStatus(ErrorCode code) {
         return switch (code) {
-            case ORDER_NOT_FOUND, ACCOUNT_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case ORDER_NOT_FOUND, ACCOUNT_NOT_FOUND, ASSET_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case IDEMPOTENCY_CONFLICT, CONCURRENCY_CONFLICT -> HttpStatus.CONFLICT;
             case INVALID_ORDER, UNSUPPORTED_ASSET, UNSUPPORTED_ACCOUNT_PURPOSE, INSUFFICIENT_FUNDS ->
                 HttpStatus.UNPROCESSABLE_CONTENT;
