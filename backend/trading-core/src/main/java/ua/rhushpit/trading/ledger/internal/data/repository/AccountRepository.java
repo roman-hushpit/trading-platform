@@ -1,5 +1,7 @@
 package ua.rhushpit.trading.ledger.internal.data.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,6 +12,8 @@ import ua.rhushpit.trading.ledger.internal.data.entity.AccountEntity;
 import ua.rhushpit.trading.ledger.model.AccountPurpose;
 
 public interface AccountRepository extends JpaRepository<AccountEntity, UUID> {
+
+    List<AccountEntity> findAllByIdInOrderByIdAsc(Collection<UUID> ids);
 
     Optional<AccountEntity> findByOwnerIdAndAssetCodeAndPurpose(UUID userId, String assetCode, AccountPurpose purpose);
 

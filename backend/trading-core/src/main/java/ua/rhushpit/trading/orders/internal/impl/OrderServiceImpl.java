@@ -9,11 +9,13 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.ledger.AccountService;
+import ua.rhushpit.trading.ledger.AssetService;
 import ua.rhushpit.trading.ledger.PostTransactionCommand;
 import ua.rhushpit.trading.ledger.PostTransactionService;
 import ua.rhushpit.trading.ledger.Posted;
 import ua.rhushpit.trading.ledger.PostingResult;
 import ua.rhushpit.trading.ledger.Rejected;
+import ua.rhushpit.trading.ledger.exception.UnsupportedAssetException;
 import ua.rhushpit.trading.ledger.model.AccountPurpose;
 import ua.rhushpit.trading.ledger.model.Direction;
 import ua.rhushpit.trading.ledger.model.EntryType;
@@ -47,6 +49,7 @@ public class OrderServiceImpl implements OrderService {
     private final PostTransactionService postTransactionService;
     private final OrderRepository orderRepository;
     private final OrderMapper orderMapper;
+    private final AssetService assetService;
 
     @Override
     public OrderResponse placeOrder(CreateOrderRequest order, PlatformUser user) {
@@ -78,6 +81,9 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private OrderResponse createNewOrder(CreateOrderRequest order, PlatformUser user) {
+        if (!assetService.isTradableAsset(order.symbol())) {
+            throw new UnsupportedAssetException("Asset with code " + order.symbol() + " is not supported");
+        }
         var orderId = UuidCreator.getTimeOrderedEpoch();
         var amount = calculateHoldAmount(order);
         PostTransactionCommand command = buildPostTransactionCommand(order, user, orderId, amount);

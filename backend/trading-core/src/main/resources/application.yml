@@ -9,6 +9,10 @@ spring:
   modulith:
     events:
       completion-mode: delete
+  jpa:
+    properties:
+      hibernate:
+        order_updates: true
 app:
   retry:
     profiles:

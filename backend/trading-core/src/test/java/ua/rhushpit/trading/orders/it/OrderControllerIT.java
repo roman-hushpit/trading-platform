@@ -127,6 +127,31 @@ class OrderControllerIT extends BaseIT {
     }
 
     @Test
+    void shouldNotPlaceOrderForCurrency() {
+        var request = new CreateOrderRequest(
+                "client-order-1", "USD", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+
+        var errorResponse = restTestClient
+                .post()
+                .uri("/orders")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(request)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT.value())
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(errorResponse).isNotNull();
+        assertThat(errorResponse.getTitle()).isEqualTo("Unprocessable Content");
+        assertThat(errorResponse.getDetail()).isEqualTo("Asset with code USD is not supported");
+        assertThat(errorResponse.getStatus()).isEqualTo(422);
+
+        assertLedgerReconciles();
+    }
+
+    @Test
     void shouldNotCreateSecondOrderForSameClientIdAndContent() {
         UUID userId = OrderController.DUMMY_USER;
 

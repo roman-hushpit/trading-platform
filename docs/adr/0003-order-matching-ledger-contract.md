@@ -1,7 +1,7 @@
 # ADR 0003: Order placement, matching and ledger contract
 
 - **Status:** Accepted
-- **Date:** 2026-12-12 (revised 2026-12-17: order book moved to `matching`; revised 2026-12-18: `matching` isolated, settlement and fees in `orders`, synchronous events incl. `OrderRestedEvent`; revised 2026-12-23: worker loop, executor, failure policy, retry profiles, event registry)
+- **Date:** 2026-12-12 (revised 2026-12-17: order book moved to `matching`; revised 2026-12-18: `matching` isolated, settlement and fees in `orders`, synchronous events incl. `OrderRestedEvent`; revised 2026-12-23: worker loop, executor, failure policy, retry profiles, event registry; settlement idempotency via `order_fills`, settlement invariants, account lock order)
 - **Deciders:** Roman Hushpit
 - **Related:** [ADR 0002 — Ledger model and order holds](0002-ledger-model-and-order-holds.md) (amended by §13)
 
@@ -57,7 +57,7 @@ Each module owns its schema. **No foreign keys are created between schemas of di
 
 | Module     | Owns                                                                     | Meaning                                                                                              |
 |------------|--------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
-| `orders`   | `orders.orders`                                                          | Order **lifecycle** as the client sees it: request, status, filled quantity, money held and consumed |
+| `orders`   | `orders.orders`, `orders.order_fills`                                    | Order **lifecycle** as the client sees it: request, status, filled quantity, money held and consumed |
 | `matching` | `matching.matching_commands`, `matching.book_entries`, `matching.trades` | Engine **working state** and execution facts                                                         |
 | `ledger`   | `ledger.*`                                                               | Money and shares (ADR 0002)                                                                          |
 
@@ -243,12 +243,14 @@ Other symbols are not affected. Each new wake-up for the stopped symbol tries th
 | `CONCURRENCY_CONFLICT` | optimistic-lock failure, pessimistic-lock failure, integrity violation   | `POST /orders`, `ledger.post()`            |
 | `MATCHING_WORKER`      | optimistic-lock failure, pessimistic-lock failure                        | The matching worker                        |
 
-The worker does **not** retry integrity violations. In request flows they are real races (two requests with the same idempotency key). In the worker there is no concurrent writer for the symbol, so a constraint violation (for example on `UNIQUE (taker_order_id, fill_no)` or on a book entry's `order_id`) is a deterministic bug; retrying it only delays the failure policy (§9). Lock conflicts remain possible, because `orders` rows touched by settlement listeners can also be updated by request flows such as cancellation.
+The worker does **not** retry integrity violations. In request flows they are real races (two requests with the same idempotency key). In the worker there is no concurrent writer for the symbol, so a constraint violation (for example on `UNIQUE (taker_order_id, fill_no)` or on a book entry's `order_id`) is a deterministic bug; retrying it only delays the failure policy (§9). Lock conflicts remain possible on **ledger accounts**: a user's cash account is shared by all instruments (other symbols' workers settle trades on it) and by `POST /orders` (holds). `orders` rows are not contended: both orders of a trade belong to the worker's symbol, and request flows such as cancellation only read them and enqueue a command.
 
 - Optimistic-lock and unique-violation conflicts surface at the caller's flush/commit, so only the transaction owner can retry them.
 - Callers wrap their entire use case in the shared `RetryExecutor` (`shared` module). Which exceptions are retryable is defined in code (`RetryProfile`); only counts and delays are configured.
 - The `matching` module exposes command enqueueing the same way: it joins the caller's transaction and does not retry.
 - The matching worker owns its transaction, so it owns the retry. A conflict raised while `orders` settles a trade inside that transaction rolls back and retries the whole command.
+
+**Account lock order.** Account rows are locked when their `UPDATE ... WHERE version = ?` is flushed, not when they are loaded or passed to `saveAll`. Two transactions that update the same accounts in different orders can deadlock. The ledger therefore fetches the accounts in sorted order and uses hibernate order_updates to save and flush them in order as well, so every posting locks accounts in the same global order. A deadlock that still occurs (for example with a flow outside the ledger) is detected by Postgres and surfaces as a pessimistic-lock failure, which both retry profiles retry. This rule lives in `ledger` and is covered by a concurrent integration test (cycle of updating three accounts).
 
 ### 11. Ledger references
 
@@ -266,18 +268,61 @@ All references fit in `VARCHAR(100)`.
 
 `orders` listens to `TradeExecutedEvent`, `OrderRestedEvent` and `OrderCancelledEvent` synchronously, inside the matching worker's transaction (§16). Each event carries the trade id, so that once the modules communicate through a broker, `orders` can discard duplicates without a shared transaction.
 
+**`orders.order_fills`** records each trade as seen by each of its two orders. It is the settlement side's own execution history and its idempotency record (idempotent consumer / inbox).
+
+| Column        | Meaning                                                                        |
+|---------------|--------------------------------------------------------------------------------|
+| `trade_id`    | From `TradeExecutedEvent`                                                      |
+| `order_id`    | The buy or the sell order of the trade                                         |
+| `quantity`    | Shares traded                                                                  |
+| `price`       | Execution price                                                                |
+| `fee`         | Fee actually charged to this order; `0` for the seller                         |
+| `executed_at` | From the event                                                                 |
+
+- Primary key `(trade_id, order_id)`: one trade gives exactly two rows. `order_id` rather than `user_id`, because without self-trade prevention the buyer and the seller can be the same user.
+- `fee` is stored, never recalculated: a later fee schedule must not change history.
+- An order's `filled_quantity` is the sum of `quantity` over its rows; its `consumed_amount` is the sum of `quantity × price + fee` (BUY, USD) or of `quantity` (SELL, shares). The columns on `orders.orders` are kept for reads and reconciled against this table (§15).
+- No foreign key to `orders.orders` is needed for the design, but one is allowed: both tables are in the `orders` schema.
+
 On `TradeExecutedEvent`, `orders`:
 
-1. Loads the buy and sell orders.
-2. Resolves the accounts of both users through `AccountService` (user `USD`/security `USER` and `HOLD` accounts; `FEES` via `getSystemAccount`).
-3. Calculates the buyer's fee (fee schedule, §13).
-4. Posts `TRADE` through `postInCurrentTransaction` with reference `trade:{takerOrderId}:{fillNumber}`.
-5. Updates both orders: `filled_quantity`, `consumed_amount` (BUY: payment plus fee; SELL: delivered shares) and status (`PARTIALLY_FILLED` or `FILLED`). Status and completion are decided only by `orders`, from its own `filled_quantity` versus `quantity`; the event carries no completion flags.
-6. For an order that became `FILLED`, posts `HOLD_RELEASE` (below).
+1. Calculates the buyer's fee (fee schedule, §13). This needs only the event, so it can run before anything is written.
+2. **Deduplicates.** Inserts the taker's `order_fills` row with `ON CONFLICT DO NOTHING`. If no row was inserted, the event was already settled: the listener returns without doing anything else. Both rows of a trade are written in one transaction, so one row is enough to decide. An atomic insert is used rather than "select, then insert", which would let two deliveries of the same event both pass once a broker delivers events (§16).
+3. Inserts the maker's `order_fills` row.
+4. Loads the buy and sell orders. Both must be live (`ACCEPTED`, `OPEN` or `PARTIALLY_FILLED`); otherwise it is an invariant violation (below).
+5. Resolves the accounts of both users through `AccountService` (user `USD`/security `USER` and `HOLD` accounts; `FEES` via `getSystemAccount`).
+6. Posts `TRADE` through `postInCurrentTransaction` with reference `trade:{takerOrderId}:{fillNumber}`. Example: BUY 10 @ 100, trade of 4 @ 98, fee $1:
+
+   | Account                     | Direction | Amount |
+   |-----------------------------|-----------|--------|
+   | Buyer `HOLD` USD            | DEBIT     | 393    |
+   | Seller `USER` USD           | CREDIT    | 392    |
+   | `FEES` USD                  | CREDIT    | 1      |
+   | Seller `HOLD` security      | DEBIT     | 4      |
+   | Buyer `USER` security       | CREDIT    | 4      |
+
+   The posting balances **per asset** (USD 393 = 392 + 1; shares 4 = 4). Price improvement (4 × $2) and the unused fee reserve stay on hold until the terminal state.
+7. Updates both orders: `filled_quantity`, `consumed_amount` (BUY: payment plus fee; SELL: delivered shares) and status. Status is decided only by `orders`, from its own `filled_quantity` versus `quantity`; the event carries no completion flags:
+   - `0 < filled_quantity < quantity` → `PARTIALLY_FILLED`;
+   - `filled_quantity = quantity` → `FILLED`;
+   - `filled_quantity > quantity` → invariant violation.
+8. For an order that became `FILLED`, posts `HOLD_RELEASE` (below).
+
+**Settlement invariants.** Money for a trade was reserved when the order was accepted, so settling a trade that the engine has already matched can never fail for a business reason. Any of the following is a **bug**, and the listener throws `SettlementInvariantViolationException` (with `tradeId`, `orderId` and the reason):
+
+- the ledger returns `Rejected` for `TRADE` or `HOLD_RELEASE`;
+- an order of the trade is not live, or an event arrives for an order in a terminal state;
+- `filled_quantity` would exceed `quantity`.
+
+The exception rolls back the worker's whole transaction (trade row, book changes, fills and postings), is not retried (§10) and triggers the failure policy (§9). The trade is never ignored and the order is never moved to a terminal state to "absorb" the error: either would commit a state in which the engine and the ledger disagree.
+
+The same ledger result has a different meaning by context, which is why the ledger returns it as a value (§4): in `POST /orders`, `Rejected` is a business outcome (insufficient funds → `REJECTED` order); in settlement it is an invariant violation.
+
+**Terminal states are final.** State transitions are enforced by the order model itself: a transition out of `FILLED`, `CANCELLED` or `REJECTED` throws. This guard does not rely on the ledger happening to reject a posting.
 
 On `OrderRestedEvent`, `orders` moves the order from `ACCEPTED` to `OPEN`. An order that already has fills keeps `PARTIALLY_FILLED`.
 
-On `OrderCancelledEvent` (user cancel or IOC remainder), `orders` sets `CANCELLED` and posts `HOLD_RELEASE`.
+On `OrderCancelledEvent` (user cancel or IOC remainder), `orders` sets `CANCELLED` and posts `HOLD_RELEASE`. The order must be live; an event for a terminal order is an invariant violation.
 
 **Hold release.** Leftover hold is released **once**, when the order reaches a terminal state, by `orders` through `postInCurrentTransaction`:
 
@@ -330,7 +375,9 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - Ledger: each account's balance equals the sum of its entries (ADR 0002).
 - Book vs orders: for every book entry, `remaining_quantity = quantity − filled_quantity` of the order.
 - Book not crossed: after any command is processed, best bid < best ask for each symbol.
-- Trades vs orders: an order's `filled_quantity` equals the sum of `quantity` over its trades (as taker and as maker).
+- Trades vs fills: every row in `matching.trades` has exactly two rows in `orders.order_fills` (buy order and sell order) with the same `quantity` and `price`.
+- Fills vs orders: an order's `filled_quantity` equals the sum of `quantity` over its `order_fills` rows, and its `consumed_amount` equals the sum derived from them (§12).
+- Fees vs ledger: the sum of `fee` over `order_fills` equals the balance movement of the `FEES` account.
 
 ### 16. Inter-module events
 
@@ -347,7 +394,7 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - Event types live in `matching.event`, exposed as a `@NamedInterface`; `orders` depends on them, never the other way round.
 - Events carry facts only, never instructions or derived state such as "order completed".
 - The internal wake-up event `MatchingCommandQueued` is the one exception to the synchronous rule, by design (§6): it carries no state and only triggers the worker after commit.
-- A broker later changes the delivery, not the contract: the same events become messages, and the trade id lets `orders` deduplicate them. Atomicity is then replaced by idempotent consumers and eventual consistency between a trade and its order's status.
+- A broker later changes the delivery, not the contract: the same events become messages, and the trade id lets `orders` deduplicate them through `order_fills` (§12), which already works without a shared transaction. Atomicity is then replaced by idempotent consumers and eventual consistency between a trade and its order's status.
 
 ## Consequences
 
@@ -365,7 +412,8 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - Cancellation is asynchronous (`202`); clients see the final state only after the worker processes it.
 - Large BUY orders lock the worst-case fee reserve.
 - `orders` carries order lifecycle, settlement and fees until a `settlement` module is split out.
-- A poison command halts its whole symbol until an operator intervenes (§9).
+- A poison command halts its whole symbol until an operator intervenes (§9). A settlement invariant violation (§12) is one such case.
+- Each trade costs two extra inserts (`order_fills`) on top of the ledger posting.
 - The `orders`, `matching` and `ledger` modules share one database and one transaction. Moving `ledger` into a separate service later would require a saga.
 
 ## Alternatives considered
@@ -383,4 +431,7 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - **Fixed worker pool with `hash(symbol) % N`.** Replaced by the per-symbol executor (§8): no resizing problem, and symbols do not queue behind unrelated busy ones.
 - **Skipping or parking a poison command (dead-letter).** Rejected for Stage 1 (§9): it breaks per-symbol ordering. Revisit together with an operator tool for inspecting and resolving halted symbols.
 - **Retrying integrity violations in the worker.** Rejected (§10): in the worker they are bugs, not races.
+- **Deduplicating settlement by the ledger's replay result.** Rejected (§12): it works only while the posting and the order update share one transaction, so it would break silently when `ledger` moves to its own service.
+- **`order_fills` keyed by `(trade_id, user_id)`.** Rejected (§12): a self-trade gives the same key twice.
+- **Absorbing a settlement failure** (ignoring the trade, or cancelling the order). Rejected (§12): it commits a state in which `matching` and the ledger disagree.
 - **Frequent Batch Auctions now.** Deferred. The command contract keeps it possible (§1).
