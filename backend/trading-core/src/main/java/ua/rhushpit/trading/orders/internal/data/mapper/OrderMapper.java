@@ -55,18 +55,15 @@ public class OrderMapper {
 
     private OrderEntity buildEntity(
             UUID orderId, CreateOrderRequest request, PlatformUser user, OrderStatus status, long heldAmount) {
-        OrderEntity entity = new OrderEntity(orderId);
+        OrderEntity entity = new OrderEntity(orderId, status);
         entity.setClientOrderId(request.clientOrderId());
         entity.setUserId(user.id());
         entity.setType(request.orderType());
         entity.setTimeInForce(request.timeInForce());
-        entity.setStatus(status);
         entity.setSymbol(request.symbol());
         entity.setSide(request.side());
         entity.setLimitPrice(request.limitPrice());
         entity.setQuantity(request.quantity());
-        entity.setFilledQuantity(0L);
-        entity.setConsumedAmount(0L);
         entity.setHeldAmount(heldAmount);
         return entity;
     }

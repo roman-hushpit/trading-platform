@@ -34,14 +34,12 @@ class OrderMapperTest {
         entity.setUserId(userId);
         entity.setType(OrderType.LIMIT);
         entity.setTimeInForce(TimeInForce.GTC);
-        entity.setStatus(OrderStatus.PARTIALLY_FILLED);
         entity.setSymbol("AAPL");
         entity.setSide(Side.BUY);
         entity.setLimitPrice(15_000L);
         entity.setQuantity(10L);
-        entity.setFilledQuantity(4L);
         entity.setHeldAmount(151_000L);
-        entity.setConsumedAmount(60_100L);
+        entity.recordExecution(4L, 15_000L, 100L);
         ReflectionTestUtils.setField(entity, "createdAt", createdAt);
         entity.setUpdatedAt(updatedAt);
 
@@ -72,7 +70,6 @@ class OrderMapperTest {
         entity.setUserId(UUID.randomUUID());
         entity.setType(OrderType.LIMIT);
         entity.setTimeInForce(TimeInForce.IOC);
-        entity.setStatus(OrderStatus.ACCEPTED);
         entity.setSymbol("MSFT");
         entity.setSide(Side.SELL);
         entity.setLimitPrice(40_000L);

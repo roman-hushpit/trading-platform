@@ -40,8 +40,7 @@ import ua.rhushpit.trading.shared.retry.RetryProfile;
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
-    public static final long FEE_PER_TRADE = 100L;
-    public static final String USD = "USD";
+    private static final String USD = "USD";
     private final RetryExecutor retryExecutor;
     private final TransactionTemplate transactionTemplate;
     private final AccountService accountService;
@@ -50,6 +49,7 @@ public class OrderServiceImpl implements OrderService {
     private final OrderRepository orderRepository;
     private final OrderMapper orderMapper;
     private final AssetService assetService;
+    private final FeeService feeService;
 
     @Override
     public OrderResponse placeOrder(CreateOrderRequest order, PlatformUser user) {
@@ -129,7 +129,7 @@ public class OrderServiceImpl implements OrderService {
             if (Side.BUY.equals(order.side())) {
                 return Math.addExact(
                         Math.multiplyExact(order.quantity(), order.limitPrice()),
-                        Math.multiplyExact(order.quantity(), FEE_PER_TRADE));
+                        Math.multiplyExact(order.quantity(), feeService.getTradingFee()));
             }
 
             return order.quantity();

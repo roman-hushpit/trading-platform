@@ -79,6 +79,9 @@ class OrderServiceImplTest {
     @Mock
     private AssetService assetService;
 
+    @Mock
+    private FeeService feeService;
+
     private OrderServiceImpl service;
 
     @BeforeEach
@@ -92,6 +95,7 @@ class OrderServiceImplTest {
         });
         lenient().when(orderRepository.saveAndFlush(any(OrderEntity.class))).thenAnswer(inv -> inv.getArgument(0));
         lenient().when(assetService.isTradableAsset(AAPL)).thenReturn(true);
+        lenient().when(feeService.getTradingFee()).thenReturn(100L);
         service = new OrderServiceImpl(
                 retryExecutor,
                 transactionTemplate,
@@ -100,7 +104,8 @@ class OrderServiceImplTest {
                 postTransactionService,
                 orderRepository,
                 new OrderMapper(),
-                assetService);
+                assetService,
+                feeService);
     }
 
     @Test
@@ -257,7 +262,7 @@ class OrderServiceImplTest {
         existing.setUserId(USER_ID);
         existing.setType(OrderType.LIMIT);
         existing.setTimeInForce(TimeInForce.GTC);
-        existing.setStatus(OrderStatus.OPEN);
+        existing.markOpen();
         existing.setSymbol(AAPL);
         existing.setSide(Side.BUY);
         existing.setLimitPrice(15_000L);
@@ -283,7 +288,7 @@ class OrderServiceImplTest {
         existing.setUserId(USER_ID);
         existing.setType(OrderType.LIMIT);
         existing.setTimeInForce(TimeInForce.GTC);
-        existing.setStatus(OrderStatus.OPEN);
+        existing.markOpen();
         existing.setSymbol(AAPL);
         existing.setSide(Side.BUY); // differs from SELL
         existing.setLimitPrice(15_000L);

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.common.BaseIT;
@@ -356,22 +359,21 @@ class OrderControllerIT extends BaseIT {
         CreateOrderRequest request = new CreateOrderRequest(
                 "concurrent-client-order-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
-        java.util.concurrent.CountDownLatch readyLatch = new java.util.concurrent.CountDownLatch(2);
-        java.util.concurrent.CountDownLatch startLatch = new java.util.concurrent.CountDownLatch(1);
+        CountDownLatch readyLatch = new java.util.concurrent.CountDownLatch(2);
+        CountDownLatch startLatch = new java.util.concurrent.CountDownLatch(1);
 
-        java.util.concurrent.Callable<org.springframework.test.web.servlet.client.EntityExchangeResult<OrderDetails>>
-                submitTask = () -> {
-                    readyLatch.countDown();
-                    startLatch.await();
-                    return restTestClient
-                            .post()
-                            .uri("/orders")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .body(request)
-                            .exchange()
-                            .expectBody(OrderDetails.class)
-                            .returnResult();
-                };
+        Callable<EntityExchangeResult<OrderDetails>> submitTask = () -> {
+            readyLatch.countDown();
+            startLatch.await();
+            return restTestClient
+                    .post()
+                    .uri("/orders")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .exchange()
+                    .expectBody(OrderDetails.class)
+                    .returnResult();
+        };
 
         try (var executor = java.util.concurrent.Executors.newFixedThreadPool(2)) {
             var future1 = executor.submit(submitTask);

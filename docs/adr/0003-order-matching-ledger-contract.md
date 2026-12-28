@@ -1,7 +1,7 @@
 # ADR 0003: Order placement, matching and ledger contract
 
 - **Status:** Accepted
-- **Date:** 2026-12-12 (revised 2026-12-17: order book moved to `matching`; revised 2026-12-18: `matching` isolated, settlement and fees in `orders`, synchronous events incl. `OrderRestedEvent`; revised 2026-12-23: worker loop, executor, failure policy, retry profiles, event registry; settlement idempotency via `order_fills`, settlement invariants, account lock order)
+- **Date:** 2026-12-12 (revised 2026-12-17: order book moved to `matching`; revised 2026-12-18: `matching` isolated, settlement and fees in `orders`, synchronous events incl. `OrderRestedEvent`; revised 2026-12-23: worker loop, executor, failure policy, retry profiles, event registry; settlement idempotency via `order_fills`, settlement invariants, account lock order; revised 2026-12-28: `order_fills` surrogate key, trade id only in `TradeExecutedEvent`, `reference` in settlement errors)
 - **Deciders:** Roman Hushpit
 - **Related:** [ADR 0002 — Ledger model and order holds](0002-ledger-model-and-order-holds.md) (amended by §13)
 
@@ -266,12 +266,13 @@ All references fit in `VARCHAR(100)`.
 
 ### 12. Settlement and order lifecycle (`orders` side)
 
-`orders` listens to `TradeExecutedEvent`, `OrderRestedEvent` and `OrderCancelledEvent` synchronously, inside the matching worker's transaction (§16). Each event carries the trade id, so that once the modules communicate through a broker, `orders` can discard duplicates without a shared transaction.
+`orders` listens to `TradeExecutedEvent`, `OrderRestedEvent` and `OrderCancelledEvent` synchronously, inside the matching worker's transaction (§16). `TradeExecutedEvent` carries the trade id, so that once the modules communicate through a broker, `orders` can discard duplicate trades without a shared transaction. `OrderRestedEvent` and `OrderCancelledEvent` have no trade; each is published at most once per order, so a duplicate can be recognised by the order's status. Tolerating such duplicates is deferred until a broker is introduced; until then any event for a terminal order is an invariant violation (below).
 
 **`orders.order_fills`** records each trade as seen by each of its two orders. It is the settlement side's own execution history and its idempotency record (idempotent consumer / inbox).
 
 | Column        | Meaning                                                                        |
 |---------------|--------------------------------------------------------------------------------|
+| `id`          | Surrogate primary key (UUID), as in the other tables                           |
 | `trade_id`    | From `TradeExecutedEvent`                                                      |
 | `order_id`    | The buy or the sell order of the trade                                         |
 | `quantity`    | Shares traded                                                                  |
@@ -279,7 +280,7 @@ All references fit in `VARCHAR(100)`.
 | `fee`         | Fee actually charged to this order; `0` for the seller                         |
 | `executed_at` | From the event                                                                 |
 
-- Primary key `(trade_id, order_id)`: one trade gives exactly two rows. `order_id` rather than `user_id`, because without self-trade prevention the buyer and the seller can be the same user.
+- `UNIQUE (trade_id, order_id)` is the idempotency key: one trade gives exactly two rows. `order_id` rather than `user_id`, because without self-trade prevention the buyer and the seller can be the same user.
 - `fee` is stored, never recalculated: a later fee schedule must not change history.
 - An order's `filled_quantity` is the sum of `quantity` over its rows; its `consumed_amount` is the sum of `quantity × price + fee` (BUY, USD) or of `quantity` (SELL, shares). The columns on `orders.orders` are kept for reads and reconciled against this table (§15).
 - No foreign key to `orders.orders` is needed for the design, but one is allowed: both tables are in the `orders` schema.
@@ -308,7 +309,7 @@ On `TradeExecutedEvent`, `orders`:
    - `filled_quantity > quantity` → invariant violation.
 8. For an order that became `FILLED`, posts `HOLD_RELEASE` (below).
 
-**Settlement invariants.** Money for a trade was reserved when the order was accepted, so settling a trade that the engine has already matched can never fail for a business reason. Any of the following is a **bug**, and the listener throws `SettlementInvariantViolationException` (with `tradeId`, `orderId` and the reason):
+**Settlement invariants.** Money for a trade was reserved when the order was accepted, so settling a trade that the engine has already matched can never fail for a business reason. Any of the following is a **bug**, and the listener throws `SettlementInvariantViolationException` (with `reference`, `orderId` and the reason):
 
 - the ledger returns `Rejected` for `TRADE` or `HOLD_RELEASE`;
 - an order of the trade is not live, or an event arrives for an order in a terminal state;
@@ -394,7 +395,7 @@ Data is duplicated across modules only where needed. **Immutable** copies (symbo
 - Event types live in `matching.event`, exposed as a `@NamedInterface`; `orders` depends on them, never the other way round.
 - Events carry facts only, never instructions or derived state such as "order completed".
 - The internal wake-up event `MatchingCommandQueued` is the one exception to the synchronous rule, by design (§6): it carries no state and only triggers the worker after commit.
-- A broker later changes the delivery, not the contract: the same events become messages, and the trade id lets `orders` deduplicate them through `order_fills` (§12), which already works without a shared transaction. Atomicity is then replaced by idempotent consumers and eventual consistency between a trade and its order's status.
+- A broker later changes the delivery, not the contract: the same events become messages, and the trade id lets `orders` deduplicate trades through `order_fills` (§12), which already works without a shared transaction. Atomicity is then replaced by idempotent consumers and eventual consistency between a trade and its order's status.
 
 ## Consequences
 
