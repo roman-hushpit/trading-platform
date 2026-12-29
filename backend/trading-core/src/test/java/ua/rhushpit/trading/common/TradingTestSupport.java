@@ -169,6 +169,11 @@ public class TradingTestSupport {
         return count("SELECT COUNT(*) FROM ledger.transactions WHERE reference = ?", reference);
     }
 
+    /** Number of CANCEL commands ever enqueued for the order, processed or not. */
+    public long cancelCommands(UUID orderId) {
+        return count("SELECT COUNT(*) FROM matching.matching_commands WHERE order_id = ? AND type = 'CANCEL'", orderId);
+    }
+
     // ---- Reconciliation (ADR 0003 §15) ----
 
     /**

@@ -1,7 +1,7 @@
 # ADR 0003: Order placement, matching and ledger contract
 
 - **Status:** Accepted
-- **Date:** 2026-12-12 (revised 2026-12-17: order book moved to `matching`; revised 2026-12-18: `matching` isolated, settlement and fees in `orders`, synchronous events incl. `OrderRestedEvent`; revised 2026-12-23: worker loop, executor, failure policy, retry profiles, event registry; settlement idempotency via `order_fills`, settlement invariants, account lock order; revised 2026-12-28: `order_fills` surrogate key, trade id only in `TradeExecutedEvent`, `reference` in settlement errors)
+- **Date:** 2026-12-12 (revised 2026-12-17: order book moved to `matching`; revised 2026-12-18: `matching` isolated, settlement and fees in `orders`, synchronous events incl. `OrderRestedEvent`; revised 2026-12-23: worker loop, executor, failure policy, retry profiles, event registry; settlement idempotency via `order_fills`, settlement invariants, account lock order; revised 2026-12-28: `order_fills` surrogate key, trade id only in `TradeExecutedEvent`, `reference` in settlement errors; revised 2026-12-29: `204` for an already cancelled order, `404` for an order of another user, advisory lock in cancellation)
 - **Deciders:** Roman Hushpit
 - **Related:** [ADR 0002 — Ledger model and order holds](0002-ledger-model-and-order-holds.md) (amended by §13)
 
@@ -334,10 +334,11 @@ A resting order keeps its hold. "No matching orders right now" is **not** a reas
 
 **Cancellation flow** (`DELETE /orders/{orderId}`):
 
-- The caller must own the order.
-- Order `REJECTED`, `FILLED` or `CANCELLED` → `409 Conflict` (not cancellable); nothing is enqueued.
+- The caller must own the order. An unknown order and an order of another user both return `404 Not Found`, so the API does not reveal that the order exists.
+- Order `REJECTED` or `FILLED` → `409 Conflict` (not cancellable); nothing is enqueued.
+- Order already `CANCELLED` → `204 No Content`: the state the client asked for is already reached; nothing is enqueued.
 - Otherwise enqueue a `CANCEL` command and return `202 Accepted`.
-- **Cancellation is idempotent.** A repeated request for the same order also returns `202`. The second insert is ignored (check before insert or `ON CONFLICT DO NOTHING` on `UNIQUE (order_id, type)`), so it can never fail with a constraint violation.
+- **Cancellation is idempotent.** A repeated request returns `202` while the first `CANCEL` is pending and `204` once the order is cancelled. `matching` takes a transaction-scoped advisory lock on the order id and then checks whether a `CANCEL` exists, so concurrent requests enqueue one command and never fail with a constraint violation. A check without the lock would let two requests both pass it; `UNIQUE (order_id, type)` stays as the database-level guard.
 - The final state (`CANCELLED`, or `FILLED` if matching won) becomes visible after the worker processes the command.
 
 ### 13. Fee and hold amount

@@ -12,6 +12,9 @@ import ua.rhushpit.trading.matching.internal.data.entity.MatchingCommandEntity;
 import ua.rhushpit.trading.matching.internal.data.mapper.MatchingCommandMapper;
 import ua.rhushpit.trading.matching.internal.data.repository.MatchingCommandRepository;
 import ua.rhushpit.trading.matching.internal.event.MatchingCommandQueued;
+import ua.rhushpit.trading.matching.internal.model.CommandType;
+import ua.rhushpit.trading.shared.data.AdvisoryLockManager;
+import ua.rhushpit.trading.shared.data.LockNamespace;
 
 @Service
 @RequiredArgsConstructor
@@ -20,6 +23,7 @@ public class MatchingServiceImpl implements MatchingService {
     private final MatchingCommandRepository matchingCommandRepository;
     private final MatchingCommandMapper mapper;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final AdvisoryLockManager advisoryLockManager;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -31,7 +35,16 @@ public class MatchingServiceImpl implements MatchingService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueCancel(CancelOrderCommand cancelOrderCommand) {
-        throw new UnsupportedOperationException("Cancel order command is not supported yet");
+        advisoryLockManager.acquireTransactionLock(
+                LockNamespace.ORDER_CANCELLATION, cancelOrderCommand.orderId().hashCode());
+        if (matchingCommandRepository.existsByOrderIdAndType(cancelOrderCommand.orderId(), CommandType.CANCEL)) {
+            return;
+        }
+        MatchingCommandEntity matchingCommand = mapper.toEntity(cancelOrderCommand);
+        matchingCommandRepository.save(matchingCommand);
+
+        applicationEventPublisher.publishEvent(new MatchingCommandQueued(cancelOrderCommand.symbol()));
     }
 }
