@@ -20,8 +20,10 @@ import ua.rhushpit.trading.ledger.model.AccountPurpose;
 import ua.rhushpit.trading.ledger.model.Direction;
 import ua.rhushpit.trading.ledger.model.EntryType;
 import ua.rhushpit.trading.ledger.model.TransactionType;
+import ua.rhushpit.trading.matching.CancelOrderCommand;
 import ua.rhushpit.trading.matching.MatchingService;
 import ua.rhushpit.trading.orders.CancellationResult;
+import ua.rhushpit.trading.orders.CancellationResultReason;
 import ua.rhushpit.trading.orders.CreateOrderRequest;
 import ua.rhushpit.trading.orders.OrderDetails;
 import ua.rhushpit.trading.orders.OrderResponse;
@@ -31,6 +33,7 @@ import ua.rhushpit.trading.orders.internal.data.mapper.OrderMapper;
 import ua.rhushpit.trading.orders.internal.data.repository.OrderRepository;
 import ua.rhushpit.trading.orders.internal.exception.ClientOrderIdConflictException;
 import ua.rhushpit.trading.orders.internal.exception.InvalidOrderException;
+import ua.rhushpit.trading.orders.internal.exception.OrderNotFoundException;
 import ua.rhushpit.trading.shared.model.PlatformUser;
 import ua.rhushpit.trading.shared.model.Side;
 import ua.rhushpit.trading.shared.retry.RetryExecutor;
@@ -72,12 +75,34 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public CancellationResult cancelOrder(UUID orderId, PlatformUser user) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return transactionTemplate.execute((_) -> {
+            Optional<OrderEntity> orderEntity = orderRepository.findByIdAndUserId(orderId, user.id());
+            if (orderEntity.isEmpty()) {
+                return new CancellationResult.NotFound();
+            }
+            OrderEntity order = orderEntity.get();
+            if (order.isLive()) {
+                CancelOrderCommand command = new CancelOrderCommand(orderId, user.id(), order.getSymbol());
+                matchingService.enqueueCancel(command);
+                return new CancellationResult.Accepted(orderMapper.toDomain(order));
+            }
+            var reason = switch (order.getStatus()) {
+                case CANCELLED -> CancellationResultReason.ALREADY_CANCELLED;
+                case FILLED -> CancellationResultReason.ALREADY_FILLED;
+                case REJECTED -> CancellationResultReason.REJECTED;
+                case ACCEPTED, OPEN, PARTIALLY_FILLED ->
+                    throw new IllegalStateException("Order can't be live at this point");
+            };
+            return new CancellationResult.NotCancellable(orderMapper.toDomain(order), reason);
+        });
     }
 
     @Override
-    public Optional<OrderDetails> getOrder(UUID orderId, PlatformUser user) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    public OrderDetails getOrder(UUID orderId, PlatformUser user) {
+        return orderRepository
+                .findByIdAndUserId(orderId, user.id())
+                .map(orderMapper::toDomain)
+                .orElseThrow(() -> new OrderNotFoundException(orderId));
     }
 
     private OrderResponse createNewOrder(CreateOrderRequest order, PlatformUser user) {

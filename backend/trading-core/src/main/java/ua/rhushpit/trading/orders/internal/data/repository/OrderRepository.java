@@ -7,4 +7,6 @@ import ua.rhushpit.trading.orders.internal.data.entity.OrderEntity;
 
 public interface OrderRepository extends JpaRepository<OrderEntity, UUID> {
     Optional<OrderEntity> findByClientOrderIdAndUserId(String clientOrderId, UUID userId);
+
+    Optional<OrderEntity> findByIdAndUserId(UUID id, UUID userId);
 }

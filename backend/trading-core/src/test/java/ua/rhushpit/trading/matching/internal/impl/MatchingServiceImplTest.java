@@ -1,9 +1,12 @@
 package ua.rhushpit.trading.matching.internal.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +23,7 @@ import ua.rhushpit.trading.matching.internal.data.mapper.MatchingCommandMapper;
 import ua.rhushpit.trading.matching.internal.data.repository.MatchingCommandRepository;
 import ua.rhushpit.trading.matching.internal.event.MatchingCommandQueued;
 import ua.rhushpit.trading.matching.internal.model.CommandType;
+import ua.rhushpit.trading.shared.data.AdvisoryLockManager;
 import ua.rhushpit.trading.shared.model.Side;
 import ua.rhushpit.trading.shared.model.TimeInForce;
 
@@ -34,12 +38,15 @@ class MatchingServiceImplTest {
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
+    @Mock
+    private AdvisoryLockManager advisoryLockManager;
+
     private MatchingServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new MatchingServiceImpl(
-                matchingCommandRepository, new MatchingCommandMapper(), applicationEventPublisher);
+                matchingCommandRepository, new MatchingCommandMapper(), applicationEventPublisher, advisoryLockManager);
     }
 
     @Test
@@ -68,9 +75,38 @@ class MatchingServiceImplTest {
     }
 
     @Test
-    void shouldThrowUnsupportedOperationExceptionOnEnqueueCancel() {
-        CancelOrderCommand command = new CancelOrderCommand(UUID.randomUUID(), UUID.randomUUID(), AAPL);
+    void shouldMapSaveCancelOrderCommandAndPublishEvent() {
+        UUID orderId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        CancelOrderCommand command = new CancelOrderCommand(orderId, userId, AAPL);
 
-        assertThatThrownBy(() -> service.enqueueCancel(command)).isInstanceOf(UnsupportedOperationException.class);
+        service.enqueueCancel(command);
+
+        ArgumentCaptor<MatchingCommandEntity> captor = ArgumentCaptor.forClass(MatchingCommandEntity.class);
+        verify(matchingCommandRepository).save(captor.capture());
+        verify(applicationEventPublisher).publishEvent(eq(new MatchingCommandQueued(AAPL)));
+
+        MatchingCommandEntity savedEntity = captor.getValue();
+        assertThat(savedEntity.getType()).isEqualTo(CommandType.CANCEL);
+        assertThat(savedEntity.getOrderId()).isEqualTo(orderId);
+        assertThat(savedEntity.getUserId()).isEqualTo(userId);
+        assertThat(savedEntity.getSymbol()).isEqualTo(AAPL);
+        assertThat(savedEntity.getTimeInForce()).isNull();
+        assertThat(savedEntity.getSide()).isNull();
+        assertThat(savedEntity.getLimitPrice()).isNull();
+        assertThat(savedEntity.getQuantity()).isNull();
+        assertThat(savedEntity.getProcessedAt()).isNull();
+    }
+
+    @Test
+    void shouldNotSaveOrPublishWhenCancelIsAlreadyEnqueued() {
+        UUID orderId = UUID.randomUUID();
+        when(matchingCommandRepository.existsByOrderIdAndType(orderId, CommandType.CANCEL))
+                .thenReturn(true);
+
+        service.enqueueCancel(new CancelOrderCommand(orderId, UUID.randomUUID(), AAPL));
+
+        verify(matchingCommandRepository, never()).save(any());
+        verifyNoInteractions(applicationEventPublisher);
     }
 }

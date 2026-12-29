@@ -1,11 +1,15 @@
 package ua.rhushpit.trading.orders.it;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -18,22 +22,23 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.common.BaseIT;
+import ua.rhushpit.trading.common.TradingTestSupport;
 import ua.rhushpit.trading.ledger.AccountService;
-import ua.rhushpit.trading.ledger.PostTransactionCommand;
-import ua.rhushpit.trading.ledger.PostTransactionService;
 import ua.rhushpit.trading.ledger.model.AccountPurpose;
-import ua.rhushpit.trading.ledger.model.Direction;
-import ua.rhushpit.trading.ledger.model.EntryType;
-import ua.rhushpit.trading.ledger.model.TransactionType;
+import ua.rhushpit.trading.orders.CancellationResult;
 import ua.rhushpit.trading.orders.CreateOrderRequest;
 import ua.rhushpit.trading.orders.OrderDetails;
+import ua.rhushpit.trading.orders.OrderService;
 import ua.rhushpit.trading.orders.OrderStatus;
 import ua.rhushpit.trading.orders.OrderType;
 import ua.rhushpit.trading.orders.internal.api.OrderController;
+import ua.rhushpit.trading.shared.model.PlatformUser;
 import ua.rhushpit.trading.shared.model.Side;
 import ua.rhushpit.trading.shared.model.TimeInForce;
 
 class OrderControllerIT extends BaseIT {
+    public static final String AAPL = "AAPL";
+
     @Autowired
     private RestTestClient restTestClient;
 
@@ -41,13 +46,16 @@ class OrderControllerIT extends BaseIT {
     private AccountService accountService;
 
     @Autowired
-    private PostTransactionService postTransactionService;
-
-    @Autowired
     private TransactionTemplate transactionTemplate;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private OrderService orderService;
+
+    @Autowired
+    private TradingTestSupport trading;
 
     @Test
     void shouldPlaceBuyLimitOrderAndHoldFunds() {
@@ -57,7 +65,7 @@ class OrderControllerIT extends BaseIT {
 
         // 2. Place BUY 10 AAPL @ $150.00 (15,000 cents) -> hold = 10 * 15,000 + 10 * 100 = 151,000 cents
         CreateOrderRequest request = new CreateOrderRequest(
-                "client-order-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-order-1", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
         OrderDetails response = restTestClient
                 .post()
@@ -75,7 +83,7 @@ class OrderControllerIT extends BaseIT {
         assertThat(response.id()).isNotNull();
         assertThat(response.clientOrderId()).isEqualTo("client-order-1");
         assertThat(response.userId()).isEqualTo(userId);
-        assertThat(response.symbol()).isEqualTo("AAPL");
+        assertThat(response.symbol()).isEqualTo(AAPL);
         assertThat(response.side()).isEqualTo(Side.BUY);
         assertThat(response.status()).isEqualTo(OrderStatus.ACCEPTED);
         assertThat(response.quantity()).isEqualTo(10L);
@@ -162,7 +170,7 @@ class OrderControllerIT extends BaseIT {
 
         // 2. Place BUY 10 AAPL @ $150.00 (15,000 cents) -> hold = 10 * 15,000 + 10 * 100 = 151,000 cents
         CreateOrderRequest request = new CreateOrderRequest(
-                "client-order-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-order-1", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
         OrderDetails response = restTestClient
                 .post()
@@ -207,7 +215,7 @@ class OrderControllerIT extends BaseIT {
         fundUserAsset(userId, "USD", 200_000L);
         // 2. Place BUY 10 AAPL @ $150.00 (15,000 cents) -> hold = 10 * 15,000 + 10 * 100 = 151,000 cents
         CreateOrderRequest request = new CreateOrderRequest(
-                "client-order-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-order-1", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
         OrderDetails response = restTestClient
                 .post()
@@ -221,7 +229,7 @@ class OrderControllerIT extends BaseIT {
                 .returnResult()
                 .getResponseBody();
         CreateOrderRequest secondRequest = new CreateOrderRequest(
-                "client-order-1", "AAPL", Side.SELL, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-order-1", AAPL, Side.SELL, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
         ProblemDetail errorResponse = restTestClient
                 .post()
@@ -258,7 +266,7 @@ class OrderControllerIT extends BaseIT {
 
         // 2. Place BUY 10 AAPL @ $150.00 (15,000 cents) -> hold = 10 * 15,000 + 10 * 100 = 151,000 cents
         CreateOrderRequest request = new CreateOrderRequest(
-                "client-order-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-order-1", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
         OrderDetails response = restTestClient
                 .post()
@@ -276,7 +284,7 @@ class OrderControllerIT extends BaseIT {
         assertThat(response.id()).isNotNull();
         assertThat(response.clientOrderId()).isEqualTo("client-order-1");
         assertThat(response.userId()).isEqualTo(userId);
-        assertThat(response.symbol()).isEqualTo("AAPL");
+        assertThat(response.symbol()).isEqualTo(AAPL);
         assertThat(response.side()).isEqualTo(Side.BUY);
         assertThat(response.status()).isEqualTo(OrderStatus.REJECTED);
         assertThat(response.quantity()).isEqualTo(10L);
@@ -308,10 +316,10 @@ class OrderControllerIT extends BaseIT {
     @Test
     void shouldPlaceSellLimitOrderAndHoldShares() {
         UUID userId = OrderController.DUMMY_USER;
-        fundUserAsset(userId, "AAPL", 15L);
+        fundUserAsset(userId, AAPL, 15L);
 
         CreateOrderRequest request = new CreateOrderRequest(
-                "client-sell-1", "AAPL", Side.SELL, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "client-sell-1", AAPL, Side.SELL, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
         OrderDetails response = restTestClient
                 .post()
@@ -357,7 +365,7 @@ class OrderControllerIT extends BaseIT {
         fundUserAsset(userId, "USD", 500_000L);
 
         CreateOrderRequest request = new CreateOrderRequest(
-                "concurrent-client-order-1", "AAPL", Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
+                "concurrent-client-order-1", AAPL, Side.BUY, OrderType.LIMIT, TimeInForce.GTC, 10L, 15_000L);
 
         CountDownLatch readyLatch = new java.util.concurrent.CountDownLatch(2);
         CountDownLatch startLatch = new java.util.concurrent.CountDownLatch(1);
@@ -422,17 +430,311 @@ class OrderControllerIT extends BaseIT {
         assertLedgerReconciles();
     }
 
-    private void fundUserAsset(UUID userId, String assetCode, long amount) {
-        UUID treasuryId = accountService.getSystemAccount(assetCode, AccountPurpose.TREASURY);
-        UUID userAccountId = transactionTemplate.execute(
-                _ -> accountService.getOrCreateUserAccount(userId, assetCode, AccountPurpose.USER));
+    @Test
+    void shouldGetExistingOrder() {
+        UUID userId = OrderController.DUMMY_USER;
+        var limitPrice = 14_900L;
+        var symbol = AAPL;
+        var quantity = 10L;
+        trading.deposit(new PlatformUser(userId), "USD", 200_000L);
+        UUID orderId = trading.buyGtc(new PlatformUser(userId), symbol, quantity, limitPrice);
+        trading.awaitMatching(symbol);
 
-        postTransactionService.post(new PostTransactionCommand(
-                "deposit:" + UUID.randomUUID(),
-                TransactionType.DEPOSIT,
-                List.of(
-                        new PostTransactionCommand.EntryLine(treasuryId, Direction.DEBIT, amount, EntryType.DEPOSIT),
-                        new PostTransactionCommand.EntryLine(
-                                userAccountId, Direction.CREDIT, amount, EntryType.DEPOSIT))));
+        TradingTestSupport.OrderState order = trading.order(orderId);
+
+        OrderDetails response = restTestClient
+                .get()
+                .uri("/orders/{orderId}", orderId)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(OrderDetails.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(response)
+                .extracting(
+                        "id",
+                        "userId",
+                        "type",
+                        "timeInForce",
+                        "status",
+                        "symbol",
+                        "side",
+                        "limitPrice",
+                        "filledQuantity",
+                        "heldAmount",
+                        "consumedAmount",
+                        "quantity")
+                .containsExactly(
+                        orderId,
+                        userId,
+                        OrderType.LIMIT,
+                        TimeInForce.GTC,
+                        order.status(),
+                        AAPL,
+                        Side.BUY,
+                        limitPrice,
+                        order.filledQuantity(),
+                        order.heldAmount(),
+                        order.consumedAmount(),
+                        quantity);
+
+        trading.assertTradingReconciles();
+    }
+
+    @Test
+    void shouldReturnNotFoundForUnknownOrder() {
+        ProblemDetail response = restTestClient
+                .get()
+                .uri("/orders/{orderId}", UUID.randomUUID())
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(response).extracting(ProblemDetail::getStatus).isEqualTo(404);
+    }
+
+    @Test
+    void shouldCancelExistingOrder() {
+        UUID userId = OrderController.DUMMY_USER;
+        PlatformUser platformUser = new PlatformUser(userId);
+        var limitPrice = 14_900L;
+        var symbol = AAPL;
+        var quantity = 10L;
+        trading.deposit(platformUser, "USD", 200_000L);
+        UUID orderId = trading.buyGtc(platformUser, symbol, quantity, limitPrice);
+        trading.awaitMatching(symbol);
+
+        restTestClient
+                .delete()
+                .uri("/orders/{orderId}", orderId)
+                .exchange()
+                .expectStatus()
+                .isAccepted();
+
+        trading.awaitMatching(symbol);
+
+        TradingTestSupport.OrderState order = trading.order(orderId);
+        assertThat(order.status()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.consumedAmount()).isEqualTo(0L);
+        assertThat(order.filledQuantity()).isEqualTo(0L);
+        assertThat(order.heldAmount()).isEqualTo(150_000L);
+
+        long usdBalance = trading.balance(platformUser, "USD", AccountPurpose.USER);
+        long holdBalance = trading.balance(platformUser, "USD", AccountPurpose.HOLD);
+        assertThat(usdBalance).isEqualTo(200_000L);
+        assertThat(holdBalance).isEqualTo(0L);
+
+        var fills = trading.fills(orderId);
+        assertThat(fills).isEmpty();
+
+        assertLedgerReconciles();
+        trading.assertTradingReconciles();
+    }
+
+    @Test
+    void shouldCancelPartiallyFilledOrder() {
+        UUID userId = OrderController.DUMMY_USER;
+        PlatformUser buyer = new PlatformUser(userId);
+        var symbol = AAPL;
+        var quantity = 10L;
+        trading.deposit(buyer, "USD", 200_000L);
+
+        PlatformUser seller = trading.userWithShares(AAPL, quantity);
+
+        // when
+        UUID buyOrderId = trading.buyGtc(buyer, AAPL, 10L, 15_000L);
+        trading.sellIoc(seller, AAPL, 5L, 15_000L);
+        trading.awaitMatching(AAPL);
+
+        restTestClient
+                .delete()
+                .uri("/orders/{orderId}", buyOrderId)
+                .exchange()
+                .expectStatus()
+                .isAccepted();
+
+        trading.awaitMatching(symbol);
+
+        TradingTestSupport.OrderState order = trading.order(buyOrderId);
+        assertThat(order.status()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.consumedAmount()).isEqualTo(75_100L);
+        assertThat(order.filledQuantity()).isEqualTo(5L);
+        assertThat(order.heldAmount()).isEqualTo(151_000L);
+
+        long usdBalance = trading.balance(buyer, "USD", AccountPurpose.USER);
+        long holdBalance = trading.balance(buyer, "USD", AccountPurpose.HOLD);
+        assertThat(usdBalance).isEqualTo(124_900L);
+        assertThat(holdBalance).isEqualTo(0L);
+
+        var buyOrderFills = trading.fills(buyOrderId);
+        assertThat(buyOrderFills)
+                .extracting(
+                        TradingTestSupport.Fill::quantity, TradingTestSupport.Fill::price, TradingTestSupport.Fill::fee)
+                .containsExactly(tuple(5L, 15000L, 100L));
+
+        assertLedgerReconciles();
+        trading.assertTradingReconciles();
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenCancellingUnknownOrder() {
+        restTestClient
+                .delete()
+                .uri("/orders/{orderId}", UUID.randomUUID())
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+    }
+
+    @Test
+    void shouldNotExposeOrCancelOrderOfAnotherUser() {
+        // given: a live order that belongs to somebody other than the calling user
+        PlatformUser owner = trading.userWithUsd(200_000L);
+        UUID orderId = trading.buyGtc(owner, AAPL, 10L, 14_900L);
+        trading.awaitMatching(AAPL);
+
+        // when / then
+        restTestClient
+                .get()
+                .uri("/orders/{orderId}", orderId)
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+        restTestClient
+                .delete()
+                .uri("/orders/{orderId}", orderId)
+                .exchange()
+                .expectStatus()
+                .isNotFound();
+
+        // the order is untouched
+        assertThat(trading.cancelCommands(orderId)).isZero();
+        assertThat(trading.order(orderId).status()).isEqualTo(OrderStatus.OPEN);
+        assertThat(trading.balance(owner, "USD", AccountPurpose.HOLD)).isEqualTo(150_000L);
+    }
+
+    @Test
+    void shouldAcceptRepeatedCancelWhileFirstIsStillPending() {
+        PlatformUser user = new PlatformUser(OrderController.DUMMY_USER);
+        trading.deposit(user, "USD", 200_000L);
+        UUID orderId = trading.buyGtc(user, AAPL, 10L, 14_900L);
+        trading.awaitMatching(AAPL);
+
+        // Both calls join one transaction: the worker cannot see the first command before commit, so it is
+        // guaranteed to be pending when the second call arrives.
+        transactionTemplate.executeWithoutResult(_ -> {
+            assertThat(orderService.cancelOrder(orderId, user)).isInstanceOf(CancellationResult.Accepted.class);
+            assertThat(orderService.cancelOrder(orderId, user)).isInstanceOf(CancellationResult.Accepted.class);
+        });
+        trading.awaitMatching(AAPL);
+
+        assertCancelledOnce(orderId, user);
+    }
+
+    @Test
+    void shouldReturnNoContentWhenOrderIsAlreadyCancelled() {
+        PlatformUser user = new PlatformUser(OrderController.DUMMY_USER);
+        trading.deposit(user, "USD", 200_000L);
+        UUID orderId = trading.buyGtc(user, AAPL, 10L, 14_900L);
+        trading.awaitMatching(AAPL);
+
+        restTestClient
+                .delete()
+                .uri("/orders/{orderId}", orderId)
+                .exchange()
+                .expectStatus()
+                .isAccepted();
+        trading.awaitMatching(AAPL);
+        restTestClient
+                .delete()
+                .uri("/orders/{orderId}", orderId)
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+
+        assertCancelledOnce(orderId, user);
+    }
+
+    @Test
+    void shouldReturnErrorWhenOrderInNotCanceledFinalState() {
+        UUID userId = OrderController.DUMMY_USER;
+        var limitPrice = 14_900L;
+        var quantity = 10L;
+
+        PlatformUser seller = trading.userWithShares(AAPL, quantity);
+        PlatformUser buyer = new PlatformUser(userId);
+        trading.deposit(buyer, "USD", 200_000L);
+
+        trading.sellGtc(seller, AAPL, quantity, limitPrice);
+        UUID orderId = trading.buyGtc(buyer, AAPL, quantity, limitPrice);
+        trading.awaitMatching(AAPL);
+
+        restTestClient
+                .delete()
+                .uri("/orders/{orderId}", orderId)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409);
+
+        TradingTestSupport.OrderState order = trading.order(orderId);
+        assertThat(order.status()).isEqualTo(OrderStatus.FILLED);
+    }
+
+    @RepeatedTest(20)
+    void shouldCancelExistingOrderWhenCalledTwiceWithoutError() throws Exception {
+        UUID userId = OrderController.DUMMY_USER;
+        PlatformUser platformUser = new PlatformUser(userId);
+        var limitPrice = 14_900L;
+        var symbol = AAPL;
+        var quantity = 10L;
+        trading.deposit(platformUser, "USD", 200_000L);
+        UUID orderId = trading.buyGtc(platformUser, symbol, quantity, limitPrice);
+        trading.awaitMatching(symbol);
+
+        Callable<RestTestClient.ResponseSpec> cancel =
+                () -> restTestClient.delete().uri("/orders/{orderId}", orderId).exchange();
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            Future<RestTestClient.ResponseSpec> first = executor.submit(() -> {
+                start.await();
+                return cancel.call();
+            });
+            Future<RestTestClient.ResponseSpec> second = executor.submit(() -> {
+                start.await();
+                return cancel.call();
+            });
+            start.countDown();
+
+            RestTestClient.ResponseSpec responseSpec1 = first.get(5, TimeUnit.SECONDS);
+            RestTestClient.ResponseSpec responseSpec2 = second.get(5, TimeUnit.SECONDS);
+
+            responseSpec1.expectStatus().is2xxSuccessful();
+            responseSpec2.expectStatus().is2xxSuccessful();
+        }
+
+        // Wait for the worker: otherwise it may still be running while the next repetition cleans the database.
+        trading.awaitMatching(symbol);
+        assertCancelledOnce(orderId, platformUser);
+    }
+
+    /** Expects a BUY funded with exactly 200_000 and cancelled without any fills. */
+    private void assertCancelledOnce(UUID orderId, PlatformUser user) {
+        assertThat(trading.cancelCommands(orderId)).isEqualTo(1L);
+        assertThat(trading.order(orderId).status()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(trading.postings(String.format("order:%s:release", orderId))).isEqualTo(1L);
+        assertThat(trading.balance(user, "USD", AccountPurpose.USER)).isEqualTo(200_000L);
+        assertThat(trading.balance(user, "USD", AccountPurpose.HOLD)).isZero();
+
+        assertLedgerReconciles();
+        trading.assertTradingReconciles();
+    }
+
+    private void fundUserAsset(UUID userId, String assetCode, long amount) {
+        trading.deposit(new PlatformUser(userId), assetCode, amount);
     }
 }
