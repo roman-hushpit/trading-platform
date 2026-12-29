@@ -23,20 +23,27 @@ Read this first at the start of every session. Update it at the end of each sess
 
 - **Stage 1** (modular monolith). Gate: two users trade one stock through the UI and balances reconcile. Target ~10 January (originally end of December).
 - **Merged:** ledger (postings, holds, retry, advisory lock), `AccountService`, `POST /orders`, ADR 0003, matching worker and engine (PR #20), tradable-asset check in `POST /orders` and deterministic account lock order via `hibernate.order_updates` with `AccountLockOrderIT` (PR #21).
-- **Next:** PR4 settlement in `orders` (ADR 0003 §12: `order_fills`, `TRADE`, statuses, `HOLD_RELEASE`, §15 reconciliation IT). Then PR5 cancellation end to end, then UI.
+- **Merged:** settlement in orders (PR #22): `order_fills`, `TRADE`, order statuses, `HOLD_RELEASE`, IOC remainder, §15 reconciliation in `SettlementIT`.
+- **Next:** PR23 cancellation end to end (ADR 0003 §12), then UI.
+
 
 ## Open follow-ups
 
 - [ ] Matching worker: MDC context (`symbol`, `sequence`, `orderId`).
 - [ ] Matching worker: guard against an iteration without progress; one sentence in ADR 0003 §9.
 - [ ] `MatchingEngineIT` ordering test: assert the second taker's `makerOrderId` (102nd maker) instead of comparing `createdAt`.
-- [ ] PR2 leftovers: move `FEE_PER_TRADE` into a fee policy; tidy IT helpers.
+- [ ] Tidy IT helpers: `OrderControllerIT.fundUserAsset` duplicates `TradingTestSupport.deposit`.
+- [ ] Compare `OrderCancelledEvent.remainingQuantity` with `quantity - filled_quantity`; a mismatch is an invariant violation.
+- [ ] Account lock order across several postings in one worker transaction (up to 100 trades): decide whether retry is enough.
 - [ ] Later: jqwik property test "money and shares are never created or lost" (after PR4).
 - [ ] `OrderControllerIT` currency/unknown-symbol tests: also assert that no order row and no ledger transaction were created (reconciliation alone does not prove it).
 - [ ] `AssetService.getAssetDetails` is unused; keep only if PR4 needs it.
 - [ ] Future: tradability (trading hours, halts, tick size) belongs to an `instruments` module, not `ledger`; split it out when the first of those rules appears.
+- [ ] When a broker arrives: tolerate redelivered `OrderRestedEvent` / `OrderCancelledEvent` by order status (they carry no trade id); revise ADR 0003 §12, which now treats any event for a terminal order as an invariant violation.
+- [ ] Later: reconcile `HOLD` balances with live orders (ADR 0003 §15); until then exact balances in `SettlementIT` cover holds.
 
 ## Session log
 
 - 2026-12-25: repo connected; context file created.
 - 2026-12-25: PR #21 reviewed and approved (tradable-asset check, account lock order, `ASSET_NOT_FOUND` → 404). Resources and plan links added here.
+- 2026-12-28: PR #22 settlement reviewed and approved; `SettlementIT` covers full, partial, IOC, buyer-as-maker and multi-trade fills. 

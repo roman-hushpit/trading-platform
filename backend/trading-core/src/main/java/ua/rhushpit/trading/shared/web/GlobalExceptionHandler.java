@@ -45,7 +45,7 @@ public class GlobalExceptionHandler {
             case IDEMPOTENCY_CONFLICT, CONCURRENCY_CONFLICT -> HttpStatus.CONFLICT;
             case INVALID_ORDER, UNSUPPORTED_ASSET, UNSUPPORTED_ACCOUNT_PURPOSE, INSUFFICIENT_FUNDS ->
                 HttpStatus.UNPROCESSABLE_CONTENT;
-            case LEDGER_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case LEDGER_ERROR, SETTLEMENT_INVARIANT_VIOLATION -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
     }
 }

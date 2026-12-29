@@ -14,7 +14,7 @@ import ua.rhushpit.trading.TestcontainersConfiguration;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TradingTestSupport.class})
 public abstract class BaseIT {
     // Системні акаунти з V2 seed
     protected static final UUID TREASURY_USD = UUID.fromString("10000000-0000-0000-0000-000000000001");
@@ -32,6 +32,8 @@ public abstract class BaseIT {
         jdbcTemplate.execute("DELETE FROM matching.trades");
         jdbcTemplate.execute("DELETE FROM matching.book_entries");
         jdbcTemplate.execute("DELETE FROM matching.matching_commands");
+
+        jdbcTemplate.execute("DELETE FROM orders.order_fills");
         jdbcTemplate.execute("DELETE FROM orders.orders");
 
         jdbcTemplate.execute("TRUNCATE ledger.entries, ledger.transactions");

@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.stream.LongStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.common.BaseIT;
 import ua.rhushpit.trading.matching.MatchingService;
@@ -25,6 +26,7 @@ import ua.rhushpit.trading.matching.internal.data.repository.TradeRepository;
 import ua.rhushpit.trading.matching.internal.event.MatchingCommandQueued;
 import ua.rhushpit.trading.matching.internal.impl.MatchingEngine;
 import ua.rhushpit.trading.matching.internal.model.CommandType;
+import ua.rhushpit.trading.orders.internal.event.OrderEventListener;
 import ua.rhushpit.trading.shared.model.Side;
 import ua.rhushpit.trading.shared.model.TimeInForce;
 
@@ -32,6 +34,13 @@ class MatchingEngineIT extends BaseIT {
 
     private static final String SYMBOL = "AAPL";
     private static final long LIMIT_PRICE = 15_000L;
+
+    /**
+     * Cuts settlement off: these tests feed the engine directly with orders that do not exist in the orders module.
+     * Settlement is covered by SettlementIT.
+     */
+    @MockitoBean
+    private OrderEventListener orderEventListener;
 
     @Autowired
     private MatchingEngine matchingEngine;
