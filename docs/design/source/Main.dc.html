@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Chart desk</title>
+    <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+    <helmet>
+        <link rel="stylesheet"
+              href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+        <style>
+            body {
+                margin: 0;
+                background: #0a0f12
+            }
+
+            a {
+                color: #7fe0c8
+            }
+
+            a:hover {
+                color: #b5f0e1
+            }
+
+            .cd button, .cd input {
+                font: inherit;
+                color: inherit
+            }
+
+            .cd button {
+                cursor: pointer
+            }
+
+            .cd button:focus-visible, .cd input:focus-visible {
+                outline: 2px solid #ecd96f;
+                outline-offset: 2px
+            }
+
+            .cd .lift:hover {
+                background: #31434d !important
+            }
+
+            .cd .row:hover td, .cd .row:hover th {
+                background: #1b262b
+            }
+
+            .cd table {
+                border-collapse: separate;
+                border-spacing: 0;
+                overflow: clip
+            }
+
+            .cd th, .cd td {
+                padding: 11px 10px;
+                text-align: right;
+                white-space: nowrap;
+                border-bottom: 1px solid #223036
+            }
+
+            .cd .l {
+                text-align: left
+            }
+
+            .cd .hot td, .cd .hot th {
+                background: #35201f
+            }
+
+            .cd button:disabled {
+                cursor: not-allowed
+            }
+
+            .cd .sk {
+                background: #24323a;
+                animation: pulse 1.4s ease-in-out infinite
+            }
+
+            @keyframes pulse {
+                50% {
+                    opacity: .45
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .cd .sk {
+                    animation: none
+                }
+            }
+
+            .cd tbody tr:last-child td, .cd tbody tr:last-child th {
+                border-bottom: 0
+            }
+
+            .cd input[type=number] {
+                appearance: textfield;
+                -moz-appearance: textfield
+            }
+
+            .cd input::-webkit-inner-spin-button {
+                display: none
+            }
+
+            @media (min-width: 1100px) {
+                .cd .bar {
+                    position: sticky;
+                    top: 8px;
+                    z-index: 5
+                }
+            }
+        </style>
+    </helmet>
+    <div class="cd"
+         style="min-height: 100%; box-sizing: border-box; background: #0a0f12; color: #e8eef1; font: 14px/1.4 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+
+        <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; background: #131b1f; border-radius: 20px; padding: 14px 20px">
+            <div style="display: flex; align-items: center; gap: 10px">
+                <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true" style="flex: none">
+                    <path d="M6 29V17A10 10 0 0 1 13 7.5" fill="none" stroke="#2f8fff" stroke-width="6"></path>
+                    <path d="M26 29V17A10 10 0 0 0 19 7.5" fill="none" stroke="#ffd60a" stroke-width="6"></path>
+                    <path d="M13.2 2.2H18.8L17.2 11H14.8Z" fill="#f4f2f0"></path>
+                </svg>
+                <h1 style="margin: 0; font: 700 25px/1 'Inter Tight', sans-serif; letter-spacing: -0.02em">Zvid</h1>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; flex: 1 1 420px">
+                <div>
+                    <div style="font-size: 12px; color: #a9b8c0">Available cash</div>
+                    <sc-if value="{{ready}}" hint-placeholder-val="{{ true }}">
+                        <div style="font: 600 24px/1.15 'Inter Tight', sans-serif">{{cashAvail}}</div>
+                    </sc-if>
+                    <sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+                        <div class="sk" style="width: 124px; height: 26px; border-radius: 8px"></div>
+                    </sc-if>
+                </div>
+                <sc-if value="{{ready}}" hint-placeholder-val="{{ true }}">
+                    <div style="flex: 1 1 200px; max-width: 380px; display: flex; flex-direction: column; gap: 6px">
+                        <div style="display: flex; height: 8px; border-radius: 8px; overflow: hidden; background: #2b3a41">
+                            <div style="{{cashAvailBar}}"></div>
+                            <div style="{{cashNextBar}}"></div>
+                            <div style="{{cashHeldBar}}"></div>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #c2ced4">
+                            <span>Held <b style="color: #ecd96f; font-weight: 600">{{cashHeld}}</b></span><span>Total {{cashTotal}}</span>
+                        </div>
+                    </div>
+                </sc-if>
+                <sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+                    <div aria-hidden="true"
+                         style="flex: 1 1 200px; max-width: 380px; display: flex; flex-direction: column; gap: 9px">
+                        <div class="sk" style="width: 100%; height: 8px; border-radius: 8px"></div>
+                        <div class="sk" style="width: 45%; height: 12px; border-radius: 8px"></div>
+                    </div>
+                </sc-if>
+            </div>
+            <div role="group" aria-label="Current user"
+                 style="display: flex; background: #0a0f12; border-radius: 14px; padding: 4px; gap: 4px">
+                <sc-for list="{{users}}" as="u" hint-placeholder-count="2">
+                    <button type="button" aria-pressed="{{u.on}}" onClick="{{u.pick}}" style="{{u.style}}"><span
+                            style="font-weight: 600">{{u.name}}</span><span style="font-size: 12px; opacity: .75">{{u.short}}</span>
+                    </button>
+                </sc-for>
+            </div>
+        </header>
+        <sc-if value="{{offline}}" hint-placeholder-val="{{ false }}">
+            <div role="alert"
+                 style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: #4a1b16; color: #ffe3de; border-radius: 20px; padding: 12px 14px 12px 20px">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 3L22 20H2Z" stroke-linejoin="round"></path>
+                    <path d="M12 10V14M12 17V17.1"></path>
+                </svg>
+                <div style="flex: 1 1 320px"><b style="font-weight: 600; font-size: 15px">Can’t reach the server</b>
+                    <div style="font-size: 13px">You are seeing data from 14:32. Orders can’t be placed or cancelled
+                        until the connection is back. Retrying every 5 seconds.
+                    </div>
+                </div>
+                <button type="button" onClick="{{retry}}"
+                        style="height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #ffe3de; color: #3a110d; font-weight: 600">
+                    Retry now
+                </button>
+            </div>
+        </sc-if>
+
+        <section aria-label="New order" class="bar"
+                 style="background: #1a252a; border-radius: 20px; padding: 13px 16px; display: flex; flex-direction: column; gap: 11px; box-shadow: 0 10px 24px rgba(0, 0, 0, .45)">
+            <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px">
+                <div role="group" aria-label="Side" style="display: flex; gap: 4px">
+                    <button type="button" aria-pressed="{{isSell}}" onClick="{{setSell}}" style="{{sellStyle}}"><span>Sell</span>
+                        <sc-if value="{{live}}" hint-placeholder-val="{{ true }}"><span>{{bid}}</span></sc-if>
+                    </button>
+                    <button type="button" aria-pressed="{{isBuy}}" onClick="{{setBuy}}" style="{{buyStyle}}">
+                        <span>Buy</span>
+                        <sc-if value="{{live}}" hint-placeholder-val="{{ true }}"><span>{{ask}}</span></sc-if>
+                    </button>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 5px"><label for="cd-qty"
+                                                                                    style="{{qtyLabelStyle}}">{{qtyLabel}}</label>
+                    <div style="{{qtyBox}}; display: flex; background: #0a0f12; border-radius: 14px; overflow: hidden">
+                        <button type="button" class="lift" aria-label="Fewer shares" onClick="{{qtyDown}}"
+                                style="width: 44px; height: 48px; border: 0; background: #24323a; font-size: 20px; border-radius: 14px 0 0 14px">
+                            −
+                        </button>
+                        <input id="cd-qty" aria-invalid="{{qtyBad}}" type="number" step="1" min="1" value="{{qty}}"
+                               onChange="{{onQty}}"
+                               style="width: 72px; min-width: 0; border: 0; background: none; text-align: center; font-size: 18px; font-weight: 600">
+                        <button type="button" class="lift" aria-label="More shares" onClick="{{qtyUp}}"
+                                style="width: 44px; height: 48px; border: 0; background: #24323a; font-size: 20px; border-radius: 0 14px 14px 0">
+                            +
+                        </button>
+                    </div>
+                </div>
+                <div role="group" aria-label="Share of available balance" style="display: flex; gap: 4px">
+                    <sc-for list="{{pcts}}" as="p" hint-placeholder-count="4">
+                        <button type="button" class="lift" disabled="{{loading}}" onClick="{{p.pick}}"
+                                style="height: 48px; min-width: 48px; padding: 0 9px; border: 0; border-radius: 12px; background: #24323a; font-size: 13px">
+                            {{p.label}}
+                        </button>
+                    </sc-for>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 5px"><label for="cd-price"
+                                                                                    style="{{priceLabelStyle}}">{{priceLabel}}</label>
+                    <div style="{{priceBox}}; display: flex; background: #0a0f12; border-radius: 14px; overflow: hidden">
+                        <button type="button" class="lift" aria-label="Lower price" onClick="{{priceDown}}"
+                                style="width: 44px; height: 48px; border: 0; background: #24323a; font-size: 20px; border-radius: 14px 0 0 14px">
+                            −
+                        </button>
+                        <input id="cd-price" aria-invalid="{{priceBad}}" type="number" step="0.01" value="{{price}}"
+                               onChange="{{onPrice}}"
+                               style="width: 92px; min-width: 0; border: 0; background: none; text-align: center; font-size: 18px; font-weight: 600">
+                        <button type="button" class="lift" aria-label="Raise price" onClick="{{priceUp}}"
+                                style="width: 44px; height: 48px; border: 0; background: #24323a; font-size: 20px; border-radius: 0 14px 14px 0">
+                            +
+                        </button>
+                    </div>
+                </div>
+                <div role="group" aria-label="Time in force" style="display: flex; gap: 4px">
+                    <sc-for list="{{tifs}}" as="t" hint-placeholder-count="2">
+                        <button type="button" aria-pressed="{{t.on}}" onClick="{{t.pick}}"
+                                style="{{t.style}};padding:0 12px"><b style="font-weight: 600">{{t.label}}</b><span
+                                style="font-size: 12px; opacity: .85">{{t.note}}</span></button>
+                    </sc-for>
+                </div>
+                <button type="button" disabled="{{blocked}}" onClick="{{submit}}"
+                        style="{{submitStyle}};flex:1 1 230px">{{submitLabel}}
+                </button>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 26px; font-size: 13px; color: #a9b8c0">
+                <sc-for list="{{summary}}" as="m" hint-placeholder-count="4"><span>{{m.k}} <span style="{{m.style}}">{{m.v}}</span></span>
+                </sc-for>
+                <span aria-live="polite" style="{{noteStyle}};margin-left:auto;font-weight:600">{{note}}</span></div>
+            <sc-if value="{{rejected}}" hint-placeholder-val="{{ false }}">
+                <div role="alert"
+                     style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: #4a1b16; color: #ffe3de; border-radius: 14px; padding: 10px 10px 10px 16px">
+                    <div style="flex: 1 1 320px"><b style="font-weight: 600; font-size: 15px">{{rejected.title}}</b>
+                        <div style="font-size: 13px">{{rejected.text}}</div>
+                    </div>
+                    <sc-if value="{{rejected.canFix}}" hint-placeholder-val="{{ true }}">
+                        <button type="button" onClick="{{rejected.fix}}"
+                                style="height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #ffe3de; color: #3a110d; font-weight: 600">
+                            {{rejected.fixLabel}}
+                        </button>
+                    </sc-if>
+                    <button type="button" onClick="{{rejected.close}}"
+                            style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #6b2c25; font-weight: 500">
+                        Dismiss
+                    </button>
+                </div>
+            </sc-if>
+        </section>
+
+        <main style="opacity: {{dim}}; display: flex; flex-direction: column; gap: 12px">
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch">
+                <section aria-label="Instruments"
+                         style="flex: 1 1 250px; max-width: 100%; min-width: 0; background: #131b1f; border-radius: 20px; padding: 16px 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+                    <h2 style="margin: 0 8px 4px; font: 600 16px/1.3 'Inter Tight', sans-serif">Instruments</h2>
+                    <sc-if value="{{ready}}" hint-placeholder-val="{{ true }}">
+                        <sc-for list="{{syms}}" as="s" hint-placeholder-count="3">
+                            <button type="button" class="lift" aria-pressed="{{s.on}}" onClick="{{s.pick}}"
+                                    style="{{s.cardStyle}}">
+<span style="display: flex; align-items: center; gap: 10px; width: 100%">
+<span aria-hidden="true" style="{{s.tile}}">{{s.mono}}</span>
+<span style="flex: 1; min-width: 0; text-align: left"><b style="display: block; font-weight: 600; font-size: 15px">{{s.sym}}</b><span
+        style="font-size: 12px; color: #a9b8c0">{{s.name}}</span></span>
+<sc-if value="{{live}}" hint-placeholder-val="{{ true }}"><span style="text-align: right"><b
+        style="display: block; font-weight: 600">{{s.last}}</b><span
+        style="{{s.chgStyle}}">{{s.chg}}</span></span></sc-if>
+<sc-if value="{{early}}" hint-placeholder-val="{{ false }}"><span style="text-align: right"><b
+        style="display: block; font-weight: 600">{{s.total}}</b><span
+        style="font-size: 12px; color: #a9b8c0">shares</span></span></sc-if>
+</span>
+                                <sc-if value="{{live}}" hint-placeholder-val="{{ true }}">
+                                    <svg viewBox="0 0 200 44" preserveAspectRatio="none" aria-hidden="true"
+                                         style="width: 100%; height: 44px; display: block">
+                                        <path d="{{s.sparkArea}}" fill="{{s.sparkColor}}" opacity=".16"></path>
+                                        <path d="{{s.spark}}" fill="none" stroke="{{s.sparkColor}}" stroke-width="1.8"
+                                              vector-effect="non-scaling-stroke"></path>
+                                    </svg>
+                                </sc-if>
+                                <span style="display: flex; width: 100%; height: 6px; border-radius: 6px; overflow: hidden; background: #2b3a41"><span
+                                        style="{{s.availBar}}"></span><span style="{{s.nextBar}}"></span><span
+                                        style="{{s.heldBar}}"></span></span>
+                                <span style="display: flex; justify-content: space-between; width: 100%; font-size: 12px; color: #c2ced4"><span>{{s.avail}} available</span><span
+                                        style="color: #ecd96f">{{s.held}} held</span></span>
+                            </button>
+                        </sc-for>
+                    </sc-if>
+                    <sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+                        <div aria-hidden="true"
+                             style="background: #1a252a; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 12px; height: 83px">
+                            <div style="display: flex; gap: 10px; align-items: center">
+                                <div class="sk" style="width: 36px; height: 36px; border-radius: 12px"></div>
+                                <div class="sk" style="width: 80px; height: 16px; border-radius: 8px"></div>
+                            </div>
+                            <div class="sk" style="width: 100%; height: 6px; border-radius: 8px"></div>
+                            <div class="sk" style="width: 60%; height: 12px; border-radius: 8px"></div>
+                        </div>
+                        <div aria-hidden="true"
+                             style="background: #1a252a; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 12px; height: 83px">
+                            <div style="display: flex; gap: 10px; align-items: center">
+                                <div class="sk" style="width: 36px; height: 36px; border-radius: 12px"></div>
+                                <div class="sk" style="width: 96px; height: 16px; border-radius: 8px"></div>
+                            </div>
+                            <div class="sk" style="width: 100%; height: 6px; border-radius: 8px"></div>
+                            <div class="sk" style="width: 60%; height: 12px; border-radius: 8px"></div>
+                        </div>
+                        <div aria-hidden="true"
+                             style="background: #1a252a; border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 12px; height: 83px">
+                            <div style="display: flex; gap: 10px; align-items: center">
+                                <div class="sk" style="width: 36px; height: 36px; border-radius: 12px"></div>
+                                <div class="sk" style="width: 72px; height: 16px; border-radius: 8px"></div>
+                            </div>
+                            <div class="sk" style="width: 100%; height: 6px; border-radius: 8px"></div>
+                            <div class="sk" style="width: 60%; height: 12px; border-radius: 8px"></div>
+                        </div>
+                    </sc-if>
+                </section>
+                <section aria-label="Price"
+                         style="flex: 999 1 520px; min-width: 0; box-sizing: border-box; background: #131b1f; border-radius: 20px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px">
+                        <span aria-hidden="true" style="{{cur.tile}}">{{cur.mono}}</span>
+                        <h2 style="margin: 0; font: 600 22px/1.2 'Inter Tight', sans-serif">{{cur.sym}} <span
+                                style="font-size: 14px; color: #a9b8c0; font-weight: 500">{{cur.name}}</span></h2>
+                        <sc-if value="{{live}}" hint-placeholder-val="{{ true }}">
+                            <span style="font: 600 22px/1.2 'Inter Tight', sans-serif">{{cur.last}}</span><span
+                                style="{{cur.chgStyle}}">{{cur.chg}}</span>
+                            <div role="group" aria-label="Interval" style="margin-left: auto; display: flex; gap: 4px">
+                                <sc-for list="{{tfs}}" as="t" hint-placeholder-count="4">
+                                    <button type="button" aria-pressed="{{t.on}}" onClick="{{t.pick}}"
+                                            style="{{t.style}}">{{t.label}}
+                                    </button>
+                                </sc-for>
+                            </div>
+                        </sc-if>
+                        <sc-if value="{{early}}" hint-placeholder-val="{{ false }}"><span
+                                style="margin-left: auto; font-size: 13px; color: #a9b8c0">Your live orders by price</span>
+                        </sc-if>
+                    </div>
+
+                    <sc-if value="{{live}}" hint-placeholder-val="{{ true }}">
+                        <div style="font-size: 12px; color: #c2ced4; min-height: 17px">{{readout}}</div>
+                        <div style="display: flex; gap: 8px">
+                            <div onMouseDown="{{chartClick}}" onMouseMove="{{chartMove}}" onMouseLeave="{{chartLeave}}"
+                                 style="position: relative; flex: 1; min-width: 0; height: 420px; cursor: crosshair; user-select: none">
+                                <svg viewBox="0 0 640 420" preserveAspectRatio="none" role="img"
+                                     aria-label="Candlestick price chart, sample data"
+                                     style="position: absolute; inset: 0; width: 100%; height: 100%">
+                                    <sc-for list="{{grid}}" as="g" hint-placeholder-count="5">
+                                        <line x1="0" x2="640" y1="{{g.y}}" y2="{{g.y}}" stroke="#243138"
+                                              vector-effect="non-scaling-stroke"></line>
+                                    </sc-for>
+                                    <sc-for list="{{candles}}" as="c" hint-placeholder-count="60">
+                                        <rect x="{{c.x}}" y="{{c.vy}}" width="5.6" height="{{c.vh}}" fill="{{c.color}}"
+                                              opacity=".2"></rect>
+                                        <line x1="{{c.cx}}" x2="{{c.cx}}" y1="{{c.hi}}" y2="{{c.lo}}"
+                                              stroke="{{c.color}}" stroke-width="1.4"
+                                              vector-effect="non-scaling-stroke"></line>
+                                        <rect x="{{c.x}}" y="{{c.y}}" width="5.6" height="{{c.h}}" rx="1"
+                                              fill="{{c.color}}"></rect>
+                                    </sc-for>
+                                </svg>
+                                <sc-for list="{{lines}}" as="l" hint-placeholder-count="2">
+                                    <div style="{{l.style}}"><span style="{{l.tag}}">{{l.label}}</span></div>
+                                </sc-for>
+                                <sc-if value="{{hover}}" hint-placeholder-val="{{ false }}">
+                                    <div style="{{hover.v}}"></div>
+                                    <div style="{{hover.h}}"></div>
+                                </sc-if>
+                            </div>
+                            <div aria-hidden="true"
+                                 style="position: relative; width: 58px; height: 420px; font-size: 12px; color: #a9b8c0">
+                                <sc-for list="{{grid}}" as="g" hint-placeholder-count="5"><span style="{{g.style}}">{{g.label}}</span>
+                                </sc-for>
+                                <span style="{{lastTag}}">{{cur.last}}</span>
+                                <sc-if value="{{hover}}" hint-placeholder-val="{{ false }}"><span style="{{hover.tag}}">{{hover.price}}</span>
+                                </sc-if>
+                            </div>
+                        </div>
+                        <div style="font-size: 12px; color: #a9b8c0">Click or drag on the chart to set the limit price.
+                            Market data is a sample.
+                        </div>
+                    </sc-if>
+
+                    <sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+                        <div aria-hidden="true" style="margin: 0 6px">
+                            <div class="sk"
+                                 style="width: auto; height: 290px; border-radius: 14px; background: #1a252a"></div>
+                        </div>
+                    </sc-if>
+                    <sc-if value="{{early}}" hint-placeholder-val="{{ false }}">
+                        <div onMouseDown="{{mapClick}}" onMouseMove="{{mapDrag}}"
+                             style="position: relative; height: 290px; margin: 0 6px; cursor: crosshair; user-select: none; background: #0d1417; border-radius: 14px; overflow: hidden">
+                            <sc-for list="{{map.ticks}}" as="k" hint-placeholder-count="5">
+                                <div style="{{k.style}}"><span
+                                        style="position: absolute; bottom: 8px; left: 7px; font-size: 12px; color: #a9b8c0">{{k.label}}</span>
+                                </div>
+                            </sc-for>
+                            <sc-for list="{{map.bars}}" as="b" hint-placeholder-count="2">
+                                <div style="{{b.style}}"><span style="{{b.tag}}">{{b.label}}<br><b
+                                        style="font-size: 14px; color: #e8eef1">{{b.price}}</b></span></div>
+                            </sc-for>
+                            <div style="{{map.markStyle}}"><span style="{{map.markTag}}">{{map.markLabel}}</span></div>
+                            <sc-if value="{{map.empty}}" hint-placeholder-val="{{ false }}">
+                                <div style="position: absolute; left: 20px; top: 18px; color: #c2ced4">No live orders in
+                                    {{cur.sym}}. Set a price and place the first one.
+                                </div>
+                            </sc-if>
+                        </div>
+                        <div style="font-size: 12px; color: #a9b8c0; padding: 0 6px">Bar height is the unfilled
+                            quantity. The dashed line is the price in the order form; click or drag to move it.
+                        </div>
+                    </sc-if>
+                </section>
+                <sc-if value="{{live}}" hint-placeholder-val="{{ true }}">
+                    <section aria-label="Order book"
+                             style="background: #131b1f; border-radius: 20px; padding: 14px 12px; flex: 1 1 290px; min-width: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; font-size: 13px">
+                        <div style="display: flex; justify-content: space-between; padding: 0 8px 6px"><h2
+                                style="margin: 0; font: 600 16px/1.3 'Inter Tight', sans-serif">Order book</h2><span
+                                style="color: #a9b8c0">Spread {{spread}}</span></div>
+                        <sc-for list="{{asks}}" as="b" hint-placeholder-count="6">
+                            <button type="button" class="lift" onClick="{{b.pick}}" style="{{b.style}}"><span
+                                    style="color: #ffab87">{{b.price}}</span><span
+                                    style="color: #ecd96f; font-size: 12px">{{b.mine}}</span><span>{{b.size}}</span>
+                            </button>
+                        </sc-for>
+                        <div style="padding: 6px 8px; font: 600 17px/1.2 'Inter Tight', sans-serif">{{cur.last}}</div>
+                        <sc-for list="{{bids}}" as="b" hint-placeholder-count="6">
+                            <button type="button" class="lift" onClick="{{b.pick}}" style="{{b.style}}"><span
+                                    style="color: #6fdcc0">{{b.price}}</span><span
+                                    style="color: #ecd96f; font-size: 12px">{{b.mine}}</span><span>{{b.size}}</span>
+                            </button>
+                        </sc-for>
+                    </section>
+                </sc-if>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch">
+                <section aria-label="My orders"
+                         style="background: #131b1f; border-radius: 20px; padding: 14px 10px 8px; flex: 999 1 560px; min-width: 0; box-sizing: border-box">
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 8px 8px">
+                        <h2 style="margin: 0; font: 600 16px/1.3 'Inter Tight', sans-serif">My orders</h2>
+                        <div role="group" aria-label="Filter orders" style="display: flex; gap: 4px">
+                            <sc-for list="{{filters}}" as="f" hint-placeholder-count="3">
+                                <button type="button" aria-pressed="{{f.on}}" onClick="{{f.pick}}" style="{{f.style}}">
+                                    {{f.label}}
+                                </button>
+                            </sc-for>
+                        </div>
+                    </div>
+                    <sc-if value="{{hasRows}}" hint-placeholder-val="{{ true }}">
+                        <div style="overflow-x: auto">
+                            <table style="width: 100%; font-size: 13px">
+                                <thead>
+                                <tr style="color: #a9b8c0; font-size: 12px">
+                                    <th scope="col" class="l" style="width: 16%; font-weight: 500">Instrument</th>
+                                    <th scope="col" class="l" style="width: 9%; font-weight: 500">Side</th>
+                                    <th scope="col" style="width: 12%; font-weight: 500">Limit</th>
+                                    <th scope="col" style="width: 17%; font-weight: 500">Filled</th>
+                                    <th scope="col" style="width: 14%; font-weight: 500">On hold</th>
+                                    <th scope="col" class="l" style="width: 14%; font-weight: 500">Status</th>
+                                    <th scope="col" style="width: 9%; font-weight: 500">Time</th>
+                                    <th scope="col" style="width: 9%; font-weight: 500"><br></th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <sc-for list="{{rows}}" as="o" hint-placeholder-count="7">
+                                    <tr class="{{o.cls}}">
+                                        <th scope="row" class="l" style="font-weight: 600">{{o.sym}} <span
+                                                style="color: #a9b8c0; font-weight: 400; font-size: 12px">{{o.tif}}</span>
+                                        </th>
+                                        <td class="l"><span style="{{o.sideStyle}}">{{o.sideText}}</span></td>
+                                        <td>{{o.price}}</td>
+                                        <td>
+                                            <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px">
+                                                <span style="width: 44px; height: 5px; border-radius: 5px; background: #2b3a41; overflow: hidden"><span
+                                                        style="{{o.fillBar}}"></span></span><span>{{o.filled}}</span>
+                                            </div>
+                                        </td>
+                                        <td>{{o.hold}}</td>
+                                        <td class="l"><span style="{{o.statusStyle}}">{{o.status}}</span></td>
+                                        <td style="color: #a9b8c0">{{o.time}}</td>
+                                        <td style="padding: 0 6px">
+                                            <sc-if value="{{o.can}}" hint-placeholder-val="{{ true }}">
+                                                <button type="button" class="lift" disabled="{{offline}}"
+                                                        onClick="{{o.cancel}}" aria-label="{{o.cancelLabel}}"
+                                                        style="height: 34px; padding: 0 13px; border: 0; border-radius: 10px; background: #243138; font-size: 13px; font-weight: 500">
+                                                    Cancel
+                                                </button>
+                                            </sc-if>
+                                        </td>
+                                    </tr>
+                                </sc-for>
+                                </tbody>
+                            </table>
+                        </div>
+                    </sc-if>
+                    <sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+                        <div style="padding: 8px 10px" role="status" aria-label="Loading orders">
+                            <div style="display: flex; gap: 24px; align-items: center; height: 45px; border-top: 1px solid #223036">
+                                <div class="sk" style="width: 14%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 8%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 22%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 16%; height: 14px; border-radius: 8px"></div>
+                                <div style="flex: 1"></div>
+                                <div class="sk" style="width: 70px; height: 22px; border-radius: 8px"></div>
+                            </div>
+                            <div style="display: flex; gap: 24px; align-items: center; height: 45px; border-top: 1px solid #223036">
+                                <div class="sk" style="width: 14%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 8%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 18%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 16%; height: 14px; border-radius: 8px"></div>
+                                <div style="flex: 1"></div>
+                                <div class="sk" style="width: 70px; height: 22px; border-radius: 8px"></div>
+                            </div>
+                            <div style="display: flex; gap: 24px; align-items: center; height: 45px; border-top: 1px solid #223036">
+                                <div class="sk" style="width: 14%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 8%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 25%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 16%; height: 14px; border-radius: 8px"></div>
+                                <div style="flex: 1"></div>
+                                <div class="sk" style="width: 70px; height: 22px; border-radius: 8px"></div>
+                            </div>
+                            <div style="display: flex; gap: 24px; align-items: center; height: 45px; border-top: 1px solid #223036">
+                                <div class="sk" style="width: 14%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 8%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 20%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 16%; height: 14px; border-radius: 8px"></div>
+                                <div style="flex: 1"></div>
+                                <div class="sk" style="width: 70px; height: 22px; border-radius: 8px"></div>
+                            </div>
+                            <div style="display: flex; gap: 24px; align-items: center; height: 45px; border-top: 1px solid #223036">
+                                <div class="sk" style="width: 14%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 8%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 23%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 16%; height: 14px; border-radius: 8px"></div>
+                                <div style="flex: 1"></div>
+                                <div class="sk" style="width: 70px; height: 22px; border-radius: 8px"></div>
+                            </div>
+                            <div style="display: flex; gap: 24px; align-items: center; height: 45px; border-top: 1px solid #223036">
+                                <div class="sk" style="width: 14%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 8%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 17%; height: 14px; border-radius: 8px"></div>
+                                <div class="sk" style="width: 16%; height: 14px; border-radius: 8px"></div>
+                                <div style="flex: 1"></div>
+                                <div class="sk" style="width: 70px; height: 22px; border-radius: 8px"></div>
+                            </div>
+                        </div>
+                    </sc-if>
+                    <sc-if value="{{noRows}}" hint-placeholder-val="{{ false }}">
+                        <div style="padding: 44px 20px 52px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center">
+                            <svg width="76" height="56" viewBox="0 0 76 56" fill="none" aria-hidden="true"
+                                 style="margin-bottom: 8px">
+                                <rect x="6" y="6" width="50" height="10" rx="5" fill="#2b3a41"></rect>
+                                <rect x="6" y="23" width="64" height="10" rx="5" fill="#35c9a5"></rect>
+                                <rect x="6" y="40" width="36" height="10" rx="5" fill="#2b3a41"></rect>
+                            </svg>
+                            <b style="font: 600 18px/1.3 'Inter Tight', sans-serif">{{emptyTitle}}</b><span
+                                style="color: #c2ced4; max-width: 400px">{{emptyText}}</span></div>
+                    </sc-if>
+                </section>
+                <section aria-label="Account detail"
+                         style="flex: 1 1 290px; min-width: 0; box-sizing: border-box; background: #131b1f; border-radius: 20px; padding: 14px 12px">
+                    <sc-if value="{{live}}" hint-placeholder-val="{{ true }}">
+                        <div style="margin: 0 8px 4px"><h2
+                                style="margin: 0; font: 600 16px/1.3 'Inter Tight', sans-serif">Portfolio value</h2>
+                            <div style="font: 600 24px/1.3 'Inter Tight', sans-serif">{{worth}}</div>
+                        </div>
+                        <sc-for list="{{mix}}" as="m" hint-placeholder-count="3">
+                            <div style="padding: 4px 8px; font-size: 13px">
+                                <div style="display: flex; justify-content: space-between"><span>{{m.k}} <span
+                                        style="color: #a9b8c0">{{m.pct}}</span></span><span>{{m.v}}</span></div>
+                                <div style="height: 5px; margin-top: 4px; border-radius: 5px; overflow: hidden; background: #2b3a41">
+                                    <div style="{{m.bar}}"></div>
+                                </div>
+                            </div>
+                        </sc-for>
+                    </sc-if>
+                    <h2 style="margin: 14px 8px 4px; font: 600 16px/1.3 'Inter Tight', sans-serif">Held by order</h2>
+                    <sc-if value="{{loading}}" hint-placeholder-val="{{ false }}">
+                        <div aria-hidden="true" style="padding: 8px; display: flex; flex-direction: column; gap: 8px">
+                            <div class="sk" style="width: 70%; height: 13px; border-radius: 8px"></div>
+                            <div class="sk" style="width: 100%; height: 5px; border-radius: 8px"></div>
+                        </div>
+                        <div aria-hidden="true" style="padding: 8px; display: flex; flex-direction: column; gap: 8px">
+                            <div class="sk" style="width: 70%; height: 13px; border-radius: 8px"></div>
+                            <div class="sk" style="width: 100%; height: 5px; border-radius: 8px"></div>
+                        </div>
+                        <div aria-hidden="true" style="padding: 8px; display: flex; flex-direction: column; gap: 8px">
+                            <div class="sk" style="width: 70%; height: 13px; border-radius: 8px"></div>
+                            <div class="sk" style="width: 100%; height: 5px; border-radius: 8px"></div>
+                        </div>
+                    </sc-if>
+                    <sc-for list="{{holds}}" as="h" hint-placeholder-count="3">
+                        <div style="padding: 5px 8px; font-size: 13px">
+                            <div style="color: #c2ced4">{{h.label}}</div>
+                            <div style="display: flex; align-items: center; gap: 10px">
+                                <div style="flex: 1; height: 5px; border-radius: 5px; overflow: hidden; background: #2b3a41">
+                                    <div style="{{h.bar}}"></div>
+                                </div>
+                                <span style="color: #ecd96f; font-weight: 600">{{h.amount}}</span></div>
+                        </div>
+                    </sc-for>
+                    <sc-if value="{{noHolds}}" hint-placeholder-val="{{ false }}"><p
+                            style="margin: 4px 8px; font-size: 13px; color: #c2ced4">Nothing is on hold.</p></sc-if>
+                </section>
+            </div>
+        </main>
+    </div>
+</x-dc>
+<script type="text/x-dc" data-dc-script
+        data-props='{"stage":{"editor":"enum","options":["now","stage2"],"default":"stage2"},"view":{"editor":"enum","options":["normal","loading","empty","offline","invalid","rejected"],"default":"normal"},"$preview":{"width":1440,"height":1250}}'>
+    class Component extends DCLogic {
+      constructor(p) {
+        super(p);
+        this.T = { buy: '#35c9a5', sell: '#ff8552', buyInk: '#04231b', sellInk: '#2e1204', held: '#ecd96f', avail: '#c2ced4', soft: '#24323a', on: '#e8eef1', onInk: '#0d1417', dim: '#a9b8c0', r: 14, h: 420, n: 7, ladBuy: '53,201,165', ladSell: '255,133,82' };
+        this.S = { AAPL: { name: 'Apple', mono: 'A', bg: '#d8dbe0', ink: '#17181a', base: 25200, d: 1.24 }, MSFT: { name: 'Microsoft', mono: 'M', bg: '#a3bdf5', ink: '#0d1c3d', base: 48730, d: -0.46 }, NVDA: { name: 'NVIDIA', mono: 'N', bg: '#d2b3ef', ink: '#241433', base: 18340, d: 2.08 } };
+        this.last = {}; Object.keys(this.S).forEach((k) => { this.last[k] = this.S[k].base; });
+        this.cache = {};
+        this.n = 0;
+        this.orders = [];
+        this.bal = { u1: { USD: [10000000, 0], AAPL: [50, 0] }, u2: { USD: [5000000, 0], AAPL: [200, 0], MSFT: [100, 0], NVDA: [100, 0] } };
+        const view = p.view ?? 'normal';
+        if (view === 'empty') { this.bal.u1 = { USD: [10000000, 0] }; }
+        const s = (u, sym, side, qty, price, tif, time) => this.place(u, { sym, side, qty, price, tif, time }, true);
+        if (view !== 'empty') {
+        s('u2', 'AAPL', 'SELL', 20, 25240, 'GTC', '09:31');
+        s('u1', 'AAPL', 'BUY', 12, 25240, 'GTC', '09:34');
+        s('u2', 'MSFT', 'SELL', 40, 48900, 'GTC', '09:40');
+        s('u1', 'MSFT', 'BUY', 15, 48900, 'IOC', '09:52');
+        this.finish(s('u1', 'NVDA', 'BUY', 10, 17800, 'GTC', '10:03'), 'CANCELLED');
+        s('u1', 'AAPL', 'BUY', 30, 24950, 'GTC', '10:15');
+        s('u2', 'AAPL', 'SELL', 8, 24950, 'IOC', '10:21');
+        if (view !== 'rejected') s('u1', 'MSFT', 'BUY', 400, 48500, 'GTC', '10:26');
+        s('u1', 'AAPL', 'SELL', 10, 25800, 'GTC', '10:38');
+        s('u2', 'AAPL', 'BUY', 40, 24880, 'GTC', '10:44');
+        s('u2', 'NVDA', 'SELL', 30, 18650, 'GTC', '10:47');
+        s('u1', 'NVDA', 'BUY', 25, 18120, 'GTC', '10:52');
+        }
+        this.state = { user: 'u1', sym: 'AAPL', side: 'BUY', price: '251.50', qty: '10', tif: 'GTC', tf: '1h', filter: 'All', hover: null, note: '', bad: false, inv: false, rej: null, tick: 0, view };
+        if (view === 'invalid') Object.assign(this.state, { qty: '0', price: '0.00', inv: true });
+        if (view === 'rejected') { s('u1', 'MSFT', 'BUY', 400, 48500, 'GTC', '14:35'); Object.assign(this.state, { sym: 'MSFT', qty: '400', price: '485.00', note: 'x', bad: true, rej: { need: 19440000, have: this.acct('u1', 'USD')[0], buy: true, sym: 'MSFT', max: 159 } }); }
+      }
+      isLive() { return (this.props.stage ?? 'stage2') !== 'now'; }
+      componentDidMount() {
+        this.mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+        this.timer = setInterval(() => {
+          if (!this.isLive() || this.mq.matches) return;
+          Object.keys(this.S).forEach((k) => {
+            const b = this.S[k].base, m = b * 0.0009;
+            this.last[k] = Math.round(Math.max(b - m, Math.min(b + m, this.last[k] + (Math.random() - 0.5) * b * 0.0005)));
+          });
+          this.setState((s) => ({ tick: s.tick + 1 }));
+        }, 1500);
+      }
+      componentWillUnmount() { clearInterval(this.timer); }
+      acct(u, a) { const b = this.bal[u]; if (!b[a]) b[a] = [0, 0]; return b[a]; }
+      isOpen(o) { return o.status === 'ACCEPTED' || o.status === 'OPEN' || o.status === 'PARTIALLY_FILLED'; }
+      asset(o) { return o.side === 'BUY' ? 'USD' : o.sym; }
+      place(u, r, now) {
+        const o = { id: ++this.n, u, sym: r.sym, side: r.side, qty: r.qty, price: r.price, tif: r.tif, time: r.time, filled: 0, held: 0, used: 0, status: 'ACCEPTED' };
+        const hold = r.side === 'BUY' ? r.qty * (r.price + 100) : r.qty, b = this.acct(u, this.asset(o));
+        this.orders.unshift(o);
+        if (b[0] < hold) { o.status = 'REJECTED'; return o; }
+        b[0] -= hold; b[1] += hold; o.held = hold;
+        if (now) this.match(o); else setTimeout(() => { this.match(o); this.forceUpdate(); }, 900);
+        return o;
+      }
+      finish(o, status) {
+        const b = this.acct(o.u, this.asset(o)), rest = o.held - o.used;
+        b[1] -= rest; b[0] += rest; o.status = status; return o;
+      }
+      fill(o, q, p) {
+        const c = o.side === 'BUY' ? q * p + 100 : q;
+        this.acct(o.u, this.asset(o))[1] -= c; o.used += c; o.filled += q;
+        if (o.side === 'BUY') this.acct(o.u, o.sym)[0] += q; else this.acct(o.u, 'USD')[0] += q * p;
+        if (o.filled === o.qty) this.finish(o, 'FILLED'); else o.status = 'PARTIALLY_FILLED';
+      }
+      match(o) {
+        if (!this.isOpen(o)) return;
+        const buy = o.side === 'BUY', x = (p) => (buy ? p <= o.price : p >= o.price);
+        this.orders.filter((m) => m.u !== o.u && m.sym === o.sym && m.side !== o.side && m.status !== 'ACCEPTED' && this.isOpen(m) && x(m.price))
+          .sort((a, b) => (buy ? a.price - b.price : b.price - a.price) || a.id - b.id)
+          .forEach((m) => { const q = Math.min(o.qty - o.filled, m.qty - m.filled); if (q > 0) { this.fill(m, q, m.price); this.fill(o, q, m.price); } });
+        if (this.isLive() && this.state && this.isOpen(o)) { const best = this.last[o.sym] + (buy ? 3 : -3); if (x(best)) this.fill(o, o.qty - o.filled, best); }
+        if (!this.isOpen(o)) return;
+        if (o.tif === 'IOC') this.finish(o, 'CANCELLED'); else if (!o.filled) o.status = 'OPEN';
+      }
+      cancel(o) { o.cancelling = true; this.forceUpdate(); setTimeout(() => { if (this.isOpen(o)) this.finish(o, 'CANCELLED'); o.cancelling = false; this.forceUpdate(); }, 900); }
+      rng(seed) { let a = seed; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; }
+      series(sym, tf) {
+        const key = sym + tf;
+        if (!this.cache[key]) {
+          const r = this.rng(sym.charCodeAt(0) * 977 + sym.charCodeAt(1) * 31 + tf.length * 401 + tf.charCodeAt(0) * 53);
+          const v = { '5m': 0.0012, '1h': 0.0034, '1D': 0.008, '1W': 0.016 }[tf] * this.S[sym].base, out = [];
+          let c = this.S[sym].base;
+          for (let i = 0; i < 64; i++) {
+            const o = c - (r() - 0.47) * v * 2;
+            out.unshift({ o, c, h: Math.max(o, c) + r() * v * 0.7, l: Math.min(o, c) - r() * v * 0.7, v: 0.25 + r() * 0.75 });
+            c = o;
+          }
+          this.cache[key] = out;
+        }
+        const a = this.cache[key].slice(), z = { ...a[63], c: this.last[sym] };
+        z.h = Math.max(z.h, z.c); z.l = Math.min(z.l, z.c); a[63] = z;
+        return a;
+      }
+      usd(c) { return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+      px(c) { return (c / 100).toFixed(2); }
+      renderVals() {
+        const T = this.T, st = this.state, live = this.isLive(), buy = st.side === 'BUY', set = (o) => this.setState(o);
+        const seg = (on, h) => `height:${h}px;padding:0 13px;border:0;border-radius:${Math.min(T.r, 10)}px;font-size:13px;font-weight:500;background:${on ? T.on : 'transparent'};color:${on ? T.onInk : '#c2ced4'}`;
+        const usdB = this.acct(st.user, 'USD'), usdT = usdB[0] + usdB[1] || 1;
+        const bar = (w, c) => `width:${w}%;background:${c};transition:width .3s`;
+        const P = Math.max(0, Math.round((parseFloat(st.price) || 0) * 100)), Q = Math.max(0, Math.floor(parseFloat(st.qty) || 0));
+        const isB = st.side === 'BUY', need = isB ? Q * (P + 100) : Q, hatch = `repeating-linear-gradient(135deg,${T.held} 0 3px,#4a4526 3px 6px)`;
+        const mk = (sym) => {
+          const d = this.S[sym], b = this.bal[st.user][sym] || [0, 0], t = b[0] + b[1], on = sym === st.sym, nx = on && !isB && need <= b[0] ? need : 0;
+          const chg = d.d + (this.last[sym] / d.base - 1) * 100, up = chg >= 0, col = up ? T.buy : T.sell;
+          const cs = this.series(sym, '5m').slice(-40).map((k) => k.c), lo = Math.min(...cs), hi = Math.max(...cs);
+          const pts = cs.map((c, i) => (i / 39 * 200).toFixed(1) + ' ' + (40 - (c - lo) / (hi - lo) * 36).toFixed(1));
+          return {
+            sym, name: d.name, mono: d.mono, on, total: t, avail: b[0], held: b[1], last: this.px(this.last[sym]), chg: (up ? '+' : '−') + Math.abs(chg).toFixed(2) + '%',
+            chgStyle: `font-size:13px;font-weight:500;color:${up ? '#6fdcc0' : '#ffab87'}`,
+            tile: `width:36px;height:36px;flex:none;border-radius:${Math.min(T.r, 12)}px;background:${d.bg};color:${d.ink};display:inline-grid;place-items:center;font-weight:700;font-size:16px`,
+            cardStyle: `display:flex;flex-direction:column;gap:10px;padding:12px;border:0;border-radius:${T.r + 2}px;width:100%;background:${on ? '#24323a' : '#1a252a'};box-shadow:${on ? 'inset 0 0 0 1.5px ' + T.held : 'none'}`,
+            tab: `min-height:40px;padding:0 13px;border:0;border-radius:4px;display:flex;align-items:center;gap:8px;font-size:14px;background:${on ? '#2a383f' : 'transparent'};box-shadow:${on ? 'inset 0 -2px 0 ' + T.held : 'none'}`,
+            spark: 'M' + pts.join('L'), sparkArea: 'M0 44L' + pts.join('L') + 'L200 44Z', sparkColor: col,
+            availBar: bar(t ? (b[0] - nx) / t * 100 : 0, T.avail), nextBar: bar(t ? nx / t * 100 : 0, hatch), heldBar: bar(t ? b[1] / t * 100 : 0, T.held),
+            pick: () => set({ sym, price: live ? this.px(this.last[sym]) : this.px(d.base), hover: null, note: '' })
+          };
+        };
+        const syms = Object.keys(this.S).map(mk), cur = syms.find((s) => s.on);
+        const mine = this.orders.filter((o) => o.u === st.user), open = mine.filter((o) => this.isOpen(o)), here = open.filter((o) => o.sym === st.sym);
+        const NM = { ACCEPTED: 'Accepted', OPEN: 'Open', PARTIALLY_FILLED: 'Part filled', FILLED: 'Filled', CANCELLED: 'Cancelled', REJECTED: 'Rejected' };
+        const SC = { ACCEPTED: ['#3a4b54', '#e8eef1'], OPEN: ['#e8eef1', '#0d1417'], PARTIALLY_FILLED: [T.held, '#292304'], FILLED: ['#163c33', '#9be7c0'], CANCELLED: ['transparent', '#a9b8c0'], REJECTED: ['#4a1b16', '#ffb3a6'] };
+        const list = { All: mine, Active: open, Closed: mine.filter((o) => !this.isOpen(o)) };
+        const rows = list[st.filter].map((o) => {
+          const k = o.cancelling ? ['#3a4b54', '#e8eef1'] : SC[o.status], rest = this.isOpen(o) ? o.held - o.used : 0;
+          return {
+            cls: 'row', sym: o.sym, tif: o.tif, sideText: o.side === 'BUY' ? 'Buy' : 'Sell', sideStyle: `font-weight:600;color:${o.side === 'BUY' ? '#6fdcc0' : '#ffab87'}`,
+            price: this.px(o.price), filled: `${o.filled} / ${o.qty}`, fillBar: `display:block;height:100%;${bar(o.filled / o.qty * 100, o.side === 'BUY' ? T.buy : T.sell)}`,
+            hold: rest ? (o.side === 'BUY' ? this.usd(rest) : rest + ' sh') : '–', status: o.cancelling ? 'Cancelling' : NM[o.status],
+            statusStyle: `display:inline-block;padding:3px 9px;border-radius:${Math.min(T.r, 8)}px;font-size:12px;font-weight:600;background:${k[0]};color:${k[1]}`,
+            time: o.time, can: this.isOpen(o) && !o.cancelling, cancel: () => this.cancel(o), cancelLabel: `Cancel ${o.side.toLowerCase()} ${o.qty} ${o.sym}`
+          };
+        });
+        const cost = Q * P, fee = Q * 100, hold = buy ? cost + fee : Q, have = this.acct(st.user, buy ? 'USD' : st.sym)[0], short = hold > have, valid = P > 0 && Q > 0;
+        const v = 'color:#e8eef1;font-weight:500';
+        const summary = buy ? [{ k: 'Order value', v: this.usd(cost), style: v }, { k: 'Fee reserve, $1 per share max', v: this.usd(fee), style: v }, { k: 'Goes on hold', v: this.usd(hold), style: `color:${T.held};font-weight:600` }, { k: 'Available after', v: short ? '−' + this.usd(hold - have) : this.usd(have - hold), style: short ? 'color:#ffab87;font-weight:600' : v }]
+          : [{ k: 'You receive at least', v: this.usd(cost), style: v }, { k: 'Seller fee', v: this.usd(0), style: v }, { k: 'Goes on hold', v: Q + ' ' + st.sym, style: `color:${T.held};font-weight:600` }, { k: 'Available after', v: (have - hold) + ' ' + st.sym, style: short ? 'color:#ffab87;font-weight:600' : v }];
+        const warn = valid && short && !st.note;
+        const big = (on, c, ink) => `height:48px;min-width:${live ? 116 : 84}px;padding:0 14px;border:0;border-radius:${T.r}px;display:flex;gap:7px;align-items:center;justify-content:center;font-weight:600;background:${on ? c : T.soft};color:${on ? ink : '#c2ced4'}`;
+        const cn = isB && need <= usdB[0] ? need : 0;
+        const loading = st.view === 'loading', offline = st.view === 'offline', blocked = loading || offline;
+        const qBad = st.inv && !Q, pBad = st.inv && !P, J = st.rej && st.note ? st.rej : null;
+        const amt = (n) => (J.buy ? this.usd(n) : n + ' ' + J.sym);
+        const lab = (b) => `font-size:12px;font-weight:${b ? 600 : 400};color:${b ? '#ff9c8c' : '#c2ced4'}`, box = (b) => `box-shadow:${b ? '0 0 0 2px #ff7b6b' : 'none'}`;
+        if (J && rows[0] && rows[0].status === 'Rejected') rows[0].cls = 'row hot';
+        const out = {
+          live, early: !live && !loading, loading, ready: !loading, offline, blocked, dim: offline ? 0.62 : 1, syms, cur, rows, hasRows: !loading && rows.length > 0, noRows: !loading && !rows.length, summary: loading ? summary.slice(0, 3) : summary,
+          emptyTitle: st.filter === 'All' ? 'No orders yet' : st.filter === 'Active' ? 'No active orders' : 'No closed orders',
+          emptyText: st.filter === 'All' ? 'Choose an instrument, set a quantity and a price above, and your first order will show up here.' : st.filter === 'Active' ? 'Orders waiting in the book will show up here.' : 'Filled, cancelled and rejected orders will show up here.',
+          retry: () => { this.setState({ view: 'loading' }); setTimeout(() => this.setState({ view: 'normal' }), 1100); },
+          qtyBad: qBad, priceBad: pBad, qtyLabel: qBad ? 'Must be greater than 0' : 'Quantity of ' + st.sym, priceLabel: pBad ? 'Must be greater than 0' : 'Limit price, USD', qtyLabelStyle: lab(qBad), priceLabelStyle: lab(pBad), qtyBox: box(qBad), priceBox: box(pBad),
+          rejected: J && { title: `Order rejected: not enough ${J.buy ? 'cash' : J.sym}`, text: `It needs ${amt(J.need)} and you have ${amt(J.have)} available. Nothing was put on hold.`, canFix: J.max > 0, fixLabel: `Change to ${J.max} shares`, fix: () => set({ qty: String(J.max), note: '', rej: null }), close: () => set({ note: '', rej: null }) },
+          cashAvail: this.usd(usdB[0]), cashHeld: this.usd(usdB[1]), cashTotal: this.usd(usdT), cashAvailBar: bar((usdB[0] - cn) / usdT * 100, T.avail), cashNextBar: bar(cn / usdT * 100, hatch), cashHeldBar: bar(usdB[1] / usdT * 100, T.held),
+          users: [['u1', 'User 1', '1111…1111'], ['u2', 'User 2', '2222…2222']].map(([id, name, short]) => ({ name, short, on: st.user === id, pick: () => set({ user: id, note: '' }), style: `height:44px;padding:0 14px;border:0;border-radius:${Math.min(T.r, 11)}px;display:flex;align-items:center;gap:8px;background:${st.user === id ? T.on : 'transparent'};color:${st.user === id ? T.onInk : '#c2ced4'}` })),
+          filters: Object.keys(list).map((k) => ({ label: loading ? k : `${k} ${list[k].length}`, on: st.filter === k, pick: () => set({ filter: k }), style: seg(st.filter === k, 34) })),
+          tfs: ['5m', '1h', '1D', '1W'].map((k) => ({ label: k, on: st.tf === k, pick: () => set({ tf: k, hover: null }), style: seg(st.tf === k, 34) })),
+          isBuy: buy, isSell: !buy, setBuy: () => set({ side: 'BUY', note: '' }), setSell: () => set({ side: 'SELL', note: '' }), buyStyle: big(buy, T.buy, T.buyInk), sellStyle: big(!buy, T.sell, T.sellInk),
+          price: st.price, qty: st.qty, onPrice: (e) => set({ price: e.target.value, note: '' }), onQty: (e) => set({ qty: e.target.value, note: '' }),
+          priceUp: () => set({ price: this.px(P + 5), note: '' }), priceDown: () => set({ price: this.px(Math.max(1, P - 5)), note: '' }), qtyUp: () => set({ qty: String(Q + 1), note: '' }), qtyDown: () => set({ qty: String(Math.max(1, Q - 1)), note: '' }),
+          pcts: [25, 50, 75, 100].map((p) => ({ label: p === 100 ? 'Max' : p + '%', pick: () => set({ qty: String(Math.floor((buy ? have / (P + 100) : have) * p / 100)), note: '' }) })),
+          tifs: [['GTC', 'until cancelled'], ['IOC', 'fill now or cancel']].map(([k, note]) => ({ label: k, note, on: st.tif === k, pick: () => set({ tif: k }), style: `height:48px;border:0;border-radius:${Math.min(T.r, 12)}px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25;background:${st.tif === k ? '#3a4b54' : T.soft};color:${st.tif === k ? '#fff' : '#c2ced4'};box-shadow:${st.tif === k ? 'inset 0 0 0 1.5px #a9b8c0' : 'none'}` })),
+          submitLabel: loading ? 'Loading balances' : offline ? 'Server unavailable' : valid ? `${buy ? 'Buy' : 'Sell'} ${Q} ${st.sym} at ${this.px(P)}` : `${buy ? 'Buy' : 'Sell'} ${st.sym}`,
+          submitStyle: `height:48px;padding:0 16px;border:0;border-radius:${T.r}px;font-size:16px;font-weight:600;white-space:nowrap;background:${blocked ? '#2b3a41' : buy ? T.buy : T.sell};color:${blocked ? '#c2ced4' : buy ? T.buyInk : T.sellInk}`,
+          submit: () => {
+            if (!valid) { set({ inv: true, note: '', rej: null }); return; }
+            const o = this.place(st.user, { sym: st.sym, side: st.side, qty: Q, price: P, tif: st.tif, time: new Date().toTimeString().slice(0, 5) });
+            const no = o.status === 'REJECTED';
+            set({ inv: false, rej: no ? { need: hold, have, buy, sym: st.sym, max: Math.floor(buy ? have / (P + 100) : have) } : null, bad: no, filter: 'All', note: no ? 'Rejected: insufficient funds. Nothing was put on hold.' : `Accepted. ${buy ? this.usd(hold) : Q + ' ' + st.sym} on hold.` });
+          },
+          note: J || loading ? '' : qBad || pBad ? `Nothing was sent. Fix the highlighted field${qBad && pBad ? 's' : ''}.` : st.note || (warn ? `Not enough ${buy ? 'cash' : st.sym}. The order would be rejected.` : ''),
+          noteStyle: `min-height:20px;font-size:13px;color:${st.bad && st.note || warn || qBad || pBad ? '#ff9c8c' : '#9be7c0'}`
+        };
+        const lb = (w, c, right) => `position:absolute;top:0;bottom:0;${right ? 'right' : 'left'}:0;width:${Math.min(100, w)}%;background:rgba(${c},.34);transition:width .3s`;
+        const pickPrice = (c) => set({ price: this.px(c), note: '' });
+        const lv = here.map((o) => ({ o, rem: o.qty - o.filled }));
+        const all = lv.map((x) => x.o.price).concat(P || this.S[st.sym].base), pad = Math.max(300, (Math.max(...all) - Math.min(...all)) * 0.28), a = Math.min(...all) - pad, z = Math.max(...all) + pad, X = (p) => (p - a) / (z - a) * 100, mx = Math.max(1, ...lv.map((x) => x.rem));
+        const stp = [50, 100, 200, 500, 1000, 2500, 5000, 10000, 50000, 1e6].find((s) => (z - a) / s <= 8) || 1e7, ticks = [];
+        for (let t = Math.ceil(a / stp) * stp; t < z; t += stp) ticks.push({ label: this.px(t), style: `position:absolute;top:0;bottom:0;left:${X(t)}%;width:1px;background:#1d282d` });
+        out.map = {
+          ticks, empty: !lv.length,
+          bars: lv.map(({ o, rem }) => { const c = o.side === 'BUY' ? T.buy : T.sell; return { label: `${o.side === 'BUY' ? 'Buy' : 'Sell'} ${rem}`, price: this.px(o.price), style: `position:absolute;bottom:34px;left:calc(${X(o.price)}% - 22px);width:44px;height:${30 + rem / mx * 125}px;border-radius:10px 10px 0 0;background:${c};transition:height .3s,left .3s`, tag: `position:absolute;bottom:100%;left:50%;transform:translateX(-50%);padding-bottom:7px;text-align:center;white-space:nowrap;font-size:12px;line-height:1.3;color:#c2ced4` }; }),
+          markStyle: `display:${valid ? 'block' : 'none'};position:absolute;top:0;bottom:34px;left:${X(P || a)}%;border-left:1.5px dashed ${T.held};transition:left .2s`,
+          markTag: `position:absolute;top:10px;left:${X(P) > 80 ? 'auto' : '8px'};right:${X(P) > 80 ? '8px' : 'auto'};white-space:nowrap;padding:4px 9px;border-radius:8px;background:${T.held};color:#292304;font-size:12px;font-weight:600`,
+          markLabel: `${buy ? 'Buy' : 'Sell'} ${Q} at ${this.px(P)}`
+        };
+        out.mapClick = (e) => { const r = e.currentTarget.getBoundingClientRect(); pickPrice(Math.round((a + (e.clientX - r.left) / r.width * (z - a)) / 5) * 5); };
+        const base = P || this.S[st.sym].base, step = 50, mid = Math.round(base / step) * step, set1 = new Set([base]);
+        for (let i = -4; i <= 4; i++) set1.add(mid + i * step);
+        lv.forEach((x) => set1.add(x.o.price));
+        const at1 = (p, sd) => lv.filter((x) => x.o.price === p && x.o.side === sd).reduce((q, x) => q + x.rem, 0);
+        out.mapDrag = (e) => { if (e.buttons === 1) out.mapClick(e); };
+        out.ladder = [...set1].filter((p) => p > 0).sort((p, q) => q - p).map((p) => {
+          const nb = at1(p, 'BUY'), ns = at1(p, 'SELL'), on = p === P;
+          return { price: this.px(p), buy: nb || '', sell: ns || '', bidBar: lb(nb / mx * 90, T.ladBuy, 1), askBar: lb(ns / mx * 90, T.ladSell, 0), pick: () => pickPrice(p), priceStyle: `height:32px;line-height:32px;font-weight:600;background:${on ? T.held : '#1f2b31'};color:${on ? '#292304' : T.on}` };
+        });
+        const hs = open.map((o) => { const rest = o.held - o.used, u = o.side === 'BUY'; return { label: `${u ? 'Buy' : 'Sell'} ${o.qty - o.filled} ${o.sym} at ${this.px(o.price)}`, amount: u ? this.usd(rest) : rest + ' sh', w: rest / ((this.bal[o.u][this.asset(o)][1]) || 1) * 100 }; });
+        out.holds = (loading ? [] : hs).map((h) => ({ ...h, bar: `height:100%;${bar(h.w, T.held)}` })); out.noHolds = !loading && !hs.length;
+        out.assets = [{ code: 'USD', avail: this.usd(usdB[0]), held: this.usd(usdB[1]), total: this.usd(usdT), availBar: out.cashAvailBar, heldBar: out.cashHeldBar }].concat(syms.filter((x) => x.total).map((x) => ({ ...x, code: x.sym })));
+        const val = syms.filter((x) => x.total).map((x) => ({ k: x.sym, c: this.S[x.sym].bg, v: x.total * this.last[x.sym] })), sum = val.reduce((q, x) => q + x.v, usdT);
+        out.mix = [{ k: 'Cash', c: T.avail, v: usdT }, ...val].map((x) => ({ k: x.k, v: this.usd(x.v), pct: (x.v / sum * 100).toFixed(1) + '%', bar: `height:100%;${bar(x.v / sum * 100, x.c)}` })); out.worth = this.usd(sum);
+        if (live) {
+          const cs = this.series(st.sym, st.tf), L = this.last[st.sym], near = lv.filter((x) => Math.abs(x.o.price / L - 1) < 0.03);
+          let lo = Math.min(...cs.map((c) => c.l), ...near.map((x) => x.o.price)), hi = Math.max(...cs.map((c) => c.h), ...near.map((x) => x.o.price));
+          const g = (hi - lo) * 0.06; lo -= g; hi += g;
+          const H = this.T.h, Y = (p) => (hi - p) / (hi - lo) * H;
+          out.candles = cs.map((c, i) => { const y = Y(Math.max(c.o, c.c)); return { x: i * 8.1 + 1.2, cx: i * 8.1 + 4, y, h: Math.max(1.5, Y(Math.min(c.o, c.c)) - y), hi: Y(c.h), lo: Y(c.l), vy: H - c.v * 46, vh: c.v * 46, color: c.c >= c.o ? T.buy : T.sell }; });
+          const gs = [100, 200, 500, 1000, 2000, 5000, 10000].find((s) => (hi - lo) / s <= 7) || 20000; out.grid = [];
+          for (let t = Math.ceil(lo / gs) * gs; t < hi; t += gs) out.grid.push({ y: Y(t), label: this.px(t), style: `position:absolute;left:4px;top:${Y(t) - 8}px` });
+          const tag = (p, bg, ink) => `position:absolute;left:0;top:${Y(p) - 11}px;height:22px;line-height:22px;padding:0 5px;border-radius:6px;background:${bg};color:${ink};font-weight:600`;
+          out.lastTag = tag(L, T.on, T.onInk);
+          out.lines = near.map(({ o, rem }) => { const c = o.side === 'BUY' ? T.buy : T.sell; return { label: `${o.side === 'BUY' ? 'Buy' : 'Sell'} ${rem}`, style: `position:absolute;left:0;right:0;top:${Y(o.price)}px;border-top:1.5px dashed ${c};pointer-events:none`, tag: `position:absolute;left:0;top:-12px;padding:2px 8px;border-radius:7px;font-size:12px;font-weight:600;background:${c};color:${o.side === 'BUY' ? T.buyInk : T.sellInk}` }; });
+          if (P > lo && P < hi) out.lines.push({ label: out.map.markLabel, style: `position:absolute;left:0;right:0;top:${Y(P)}px;border-top:1.5px dotted ${T.held};pointer-events:none`, tag: `position:absolute;right:0;top:-12px;padding:2px 8px;border-radius:7px;font-size:12px;font-weight:600;background:${T.held};color:#292304` });
+          const hv = st.hover;
+          if (hv) { const p = hi - hv.y * (hi - lo); out.hover = { price: this.px(p), v: `position:absolute;top:0;bottom:0;left:${hv.x * 100}%;border-left:1px solid #8b9aa2;pointer-events:none`, h: `position:absolute;left:0;right:0;top:${hv.y * 100}%;border-top:1px solid #8b9aa2;pointer-events:none`, tag: tag(p, '#4a5b64', '#fff') }; }
+          const k = cs[hv ? Math.max(0, Math.min(63, Math.floor(hv.x * 640 / 8.1))) : 63];
+          out.readout = `Open ${this.px(k.o)}   High ${this.px(k.h)}   Low ${this.px(k.l)}   Close ${this.px(k.c)}`.replace(/ {3}/g, '\u2003');
+          const at = (e) => { const r = e.currentTarget.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
+          out.chartMove = (e) => { set({ hover: at(e) }); if (e.buttons === 1) out.chartClick(e); }; out.chartLeave = () => set({ hover: null });
+          out.chartClick = (e) => pickPrice(Math.round(hi - at(e).y * (hi - lo)));
+          const level = (s) => (_, i) => {
+            const p = L + s * (3 + i * 6), size = 20 + ((p * 7919) % 260) + i * 22, m = here.filter((o) => Math.abs(o.price - p) < 3 && (o.side === 'SELL') === (s > 0)).reduce((q, o) => q + o.qty - o.filled, 0);
+            const c = s > 0 ? T.ladSell : T.ladBuy;
+            return { askBar: lb(size / 5, c, 0), bidBar: lb(size / 5, c, 1), price: this.px(p), size, mine: m ? 'you ' + m : '', pick: () => pickPrice(p), style: `display:flex;justify-content:space-between;align-items:center;width:100%;height:30px;padding:0 8px;border:0;border-radius:${Math.min(T.r, 7)}px;background:linear-gradient(to left,rgba(${c},.2) ${Math.min(100, size / 4)}%,transparent 0)` };
+          };
+          const six = Array.from({ length: T.n });
+          out.asks = six.map(level(1)).reverse(); out.bids = six.map(level(-1)); out.ask = this.px(L + 3); out.bid = this.px(L - 3); out.spread = '0.06';
+        }
+        return out;
+      }
+    }
+</script>
+</body>
+</html>

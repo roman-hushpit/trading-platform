@@ -1,0 +1,103 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-31T11:55:00Z"
+  },
+  "title": "Торговий екран",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1250,
+      "title": "Торговий екран · Stage 2",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "MainNow.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1100,
+      "title": "Торговий екран · зараз",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "StateLoading.dc.html": {
+      "x": 0,
+      "y": 1640,
+      "w": 1440,
+      "h": 1040,
+      "title": "Завантаження",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "StateEmpty.dc.html": {
+      "x": 1520,
+      "y": 1640,
+      "w": 1440,
+      "h": 980,
+      "title": "Порожній",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "StateOffline.dc.html": {
+      "x": 3040,
+      "y": 1640,
+      "w": 1440,
+      "h": 1180,
+      "title": "Сервер недоступний",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "StateInvalid.dc.html": {
+      "x": 0,
+      "y": 2940,
+      "w": 1440,
+      "h": 1100,
+      "title": "Помилка у формі",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "StateRejected.dc.html": {
+      "x": 1520,
+      "y": 2940,
+      "w": 1440,
+      "h": 1170,
+      "title": "Ордер відхилено",
+      "expand": "fill",
+      "is_interactive": true
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "MainNow.dc.html",
+    "StateLoading.dc.html",
+    "StateEmpty.dc.html",
+    "StateOffline.dc.html",
+    "StateInvalid.dc.html",
+    "StateRejected.dc.html"
+  ],
+  "notes": {
+    "t-main": {
+      "x": 0,
+      "y": -250,
+      "text": "Головний екран",
+      "kind": "title1",
+      "maxW": 2960
+    },
+    "t-states": {
+      "x": 0,
+      "y": 1395,
+      "text": "Стани екрана",
+      "kind": "title1",
+      "maxW": 4480
+    }
+  },
+  "designSystems": []
+}

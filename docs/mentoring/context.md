@@ -6,6 +6,7 @@ Read this first at the start of every session. Update it at the end of each sess
 - **Plan:** [Trading Platform Project: 5-Month Plan](https://claude.ai/artifact/LFsDMeuEfsDQ6CgHkpC1JP) — stages, gates, frontend track, ground rules (Claude Doc, private to Roman)
 - **Learning resources:** [Ресурси для навчання: леджер, трейдинг, senior Java](https://claude.ai/artifact/HD1GFak8ci2mo5oCUkhSWE) — books, articles, talks, podcasts; ★ marks where to start (Claude Doc, private to Roman)
 - **Decisions:** `docs/adr/` — ADR 0003 is the current contract for orders, matching, ledger and settlement
+- **Design:** `docs/design/` — the Zvid trading screen, its states and the link to the canvas
 - **Backlog after Stage 5** (in the plan): market data with DataFrames (OHLCV, VWAP from `matching.trades`); post-quantum cryptography (hybrid TLS in JDK 27, ML-DSA signatures for the audit trail, crypto-agility ADR)
 
 ## How we work
@@ -33,9 +34,14 @@ Read this first at the start of every session. Update it at the end of each sess
 - Validation errors: `400` with `violations`, always a list of `field: message`.
 - The UI hides positions with `total = 0`, except USD: an empty security account stays after a rejected BUY or a full sale.
 
+- The platform is called Zvid in the UI. The repo and Java packages keep their names.
+- UI code comes as patches: Claude has no write access to the repo.
+- UI libraries: TanStack Query (server state), zod (response validation), CSS Modules with variables from `index.css`.
+
 ## Next
 
-1. UI PR: scaffold, user switcher, balances, order form, order list with cancel.
+1. UI patch 2: order list with cancel.
+2. UI patch 3: order form and the "orders by price" map. Open question: where the UI gets the list of tradable instruments, since `GET /api/portfolio` returns only what the user holds.
 
 ## Where we are
 
@@ -44,9 +50,8 @@ Read this first at the start of every session. Update it at the end of each sess
 - **Merged:** settlement in orders (PR #22): `order_fills`, `TRADE`, order statuses, `HOLD_RELEASE`, IOC remainder, §15 reconciliation in `SettlementIT`.
 - **Merged:** order lookup and cancellation end to end (PR23): `GET` and `DELETE /orders/{orderId}`, idempotent `CANCEL`.
 - **Merged:** portfolio and order list for the UI (PR #24): `GET /api/portfolio`, `GET /api/orders` with a cursor, `CurrentUserProvider`, two dev users in `DevDataSeeder`.
-- **Next:** 
-   - 1. UI design in Claude Design: one trading screen (user switcher, balances, order form, my orders with cancel) in 2-3 directions, then empty, loading, error and rejected states. Leave room for the order book and price chart (Stage 2).
-   - 2. UI PR: scaffold and screens from the chosen design.
+- **UI design:** done, see `docs/design/`.
+- **UI patch 1:** scaffold, user switcher, cash and positions, loading and server-down states.
 
 ## Open follow-ups
 
@@ -71,3 +76,4 @@ Read this first at the start of every session. Update it at the end of each sess
 - 2026-12-28: PR #22 settlement reviewed and approved; `SettlementIT` covers full, partial, IOC, buyer-as-maker and multi-trade fills.
 - 2026-12-29: PR #23 cancellation reviewed; repeated, concurrent, foreign-order and partially filled cancels covered in `OrderControllerIT`.
 - 2026-12-31: PR #24 reviewed: portfolio, order pagination, `/api` prefix; `BaseIT.cleanUp` deletes matching commands first, which fixed orphan book entries between tests.
+- 2026-12-31: UI design finished in Claude Design (name Zvid, green theme, one screen and five states); UI patch 1 prepared.
