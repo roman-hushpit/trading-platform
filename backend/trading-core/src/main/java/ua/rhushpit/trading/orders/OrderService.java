@@ -10,4 +10,6 @@ public interface OrderService {
     CancellationResult cancelOrder(UUID orderId, PlatformUser user);
 
     OrderDetails getOrder(UUID orderId, PlatformUser user);
+
+    OrderPage getOrders(PlatformUser user, UUID cursor, int limit);
 }

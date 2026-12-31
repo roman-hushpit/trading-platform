@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import ua.rhushpit.trading.ledger.AssetBalanceSummary;
 import ua.rhushpit.trading.ledger.internal.data.entity.AccountEntity;
 import ua.rhushpit.trading.ledger.model.AccountPurpose;
 
@@ -29,4 +30,25 @@ public interface AccountRepository extends JpaRepository<AccountEntity, UUID> {
             @Param("purpose") String purpose,
             @Param("assetCode") String assetCode,
             @Param("normalBalance") String normalBalance);
+
+    @Query("""
+        SELECT new  ua.rhushpit.trading.ledger.AssetBalanceSummary(
+            a.assetCode,
+            ast.kind,
+            ast.scale,
+            COALESCE(SUM(CASE WHEN a.purpose = ua.rhushpit.trading.ledger.model.AccountPurpose.USER THEN a.balance ELSE 0L END), 0L),
+            COALESCE(SUM(CASE WHEN a.purpose = ua.rhushpit.trading.ledger.model.AccountPurpose.HOLD THEN a.balance ELSE 0L END), 0L),
+            COALESCE(SUM(a.balance), 0L)
+        )
+        FROM AccountEntity a
+        JOIN AssetEntity ast ON ast.code = a.assetCode
+        WHERE a.ownerId = :userId
+          AND a.purpose IN (
+              ua.rhushpit.trading.ledger.model.AccountPurpose.USER,
+              ua.rhushpit.trading.ledger.model.AccountPurpose.HOLD
+          )
+        GROUP BY a.assetCode, ast.kind, ast.scale
+        ORDER BY ast.kind ASC, a.assetCode ASC
+        """)
+    List<AssetBalanceSummary> findUserBalanceSummaries(@Param("userId") UUID userId);
 }

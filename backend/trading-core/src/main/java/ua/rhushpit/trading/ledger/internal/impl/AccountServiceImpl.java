@@ -2,11 +2,13 @@ package ua.rhushpit.trading.ledger.internal.impl;
 
 import static org.springframework.transaction.annotation.Propagation.MANDATORY;
 
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ua.rhushpit.trading.ledger.AccountService;
+import ua.rhushpit.trading.ledger.AssetBalanceSummary;
 import ua.rhushpit.trading.ledger.exception.AccountNotFoundException;
 import ua.rhushpit.trading.ledger.exception.UnsupportedAccountPurposeException;
 import ua.rhushpit.trading.ledger.exception.UnsupportedAssetException;
@@ -62,5 +64,10 @@ public class AccountServiceImpl implements AccountService {
                 .map(BaseEntity::getId)
                 .orElseThrow(() -> new AccountNotFoundException(
                         "System account not found for asset code " + assetCode + " and purpose " + purpose));
+    }
+
+    @Override
+    public List<AssetBalanceSummary> getUserBalances(UUID userId) {
+        return accountRepository.findUserBalanceSummaries(userId);
     }
 }

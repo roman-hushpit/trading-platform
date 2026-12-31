@@ -90,6 +90,8 @@ The advantage of keeping the book in `orders` is temporary: it disappears as soo
 
 ### 4. Synchronous boundary: `POST /orders`
 
+All REST endpoints live under `/api` (for example `POST /api/orders`); this ADR omits the prefix.
+
 A single database transaction, wrapped in the shared retry (§10):
 
 1. Validate the request (instrument, tick size, whole quantity, time in force).
