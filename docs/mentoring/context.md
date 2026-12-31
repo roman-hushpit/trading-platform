@@ -18,6 +18,24 @@ Read this first at the start of every session. Update it at the end of each sess
 - Chat in Ukrainian; code, ADRs and repo docs in English.
 - Before writing code that touches existing classes, Claude reads them in the repo instead of guessing.
 - One chat per PR or stage; long chats lose detail.
+- Deadlines are not a driver; understanding is.
+- Frontend: Claude writes most of the code in small PRs and explains structure, data flow and key concepts; Roman reviews for understanding, not for frontend mastery.
+
+## Decisions for the UI stage
+
+- UI first, Keycloak in Stage 3 (login only, users created manually in a realm file).
+- Current user: `CurrentUserProvider` interface. Now it reads the `X-USER-ID` header and accepts only the two seeded users (temporary, removed in Stage 3); in Stage 3 it reads `sub` from the JWT. Used only in controllers; services keep taking `PlatformUser` as a parameter.
+- New module `portfolio` (`portfolio → ledger`, never back): `GET /api/portfolio` for balances, no tables of its own. `ledger` owns balances and exposes them through a Java API.
+- Balances: read `USER` and `HOLD` in one query, never create accounts on `GET`; the API says `available` / `held` / `total`.
+- Amounts are integers in minor units with `scale` next to them; only the UI formats them.
+- All REST endpoints live under `/api`, so they never clash with UI routes; ADRs omit the prefix.
+- Order list: `GET /api/orders?limit=&cursor=`, newest first; pass `nextCursor` back as `cursor` while `hasMore` is true.
+- Validation errors: `400` with `violations`, always a list of `field: message`.
+- The UI hides positions with `total = 0`, except USD: an empty security account stays after a rejected BUY or a full sale.
+
+## Next
+
+1. UI PR: scaffold, user switcher, balances, order form, order list with cancel.
 
 ## Where we are
 
@@ -25,7 +43,10 @@ Read this first at the start of every session. Update it at the end of each sess
 - **Merged:** ledger (postings, holds, retry, advisory lock), `AccountService`, `POST /orders`, ADR 0003, matching worker and engine (PR #20), tradable-asset check in `POST /orders` and deterministic account lock order via `hibernate.order_updates` with `AccountLockOrderIT` (PR #21).
 - **Merged:** settlement in orders (PR #22): `order_fills`, `TRADE`, order statuses, `HOLD_RELEASE`, IOC remainder, §15 reconciliation in `SettlementIT`.
 - **Merged:** order lookup and cancellation end to end (PR23): `GET` and `DELETE /orders/{orderId}`, idempotent `CANCEL`.
-- **Next:** UI, the last step to the Stage 1 gate.
+- **Merged:** portfolio and order list for the UI (PR #24): `GET /api/portfolio`, `GET /api/orders` with a cursor, `CurrentUserProvider`, two dev users in `DevDataSeeder`.
+- **Next:** 
+   - 1. UI design in Claude Design: one trading screen (user switcher, balances, order form, my orders with cancel) in 2-3 directions, then empty, loading, error and rejected states. Leave room for the order book and price chart (Stage 2).
+   - 2. UI PR: scaffold and screens from the chosen design.
 
 ## Open follow-ups
 
@@ -40,6 +61,8 @@ Read this first at the start of every session. Update it at the end of each sess
 - [ ] Future: tradability (trading hours, halts, tick size) belongs to an `instruments` module, not `ledger`; split it out when the first of those rules appears.
 - [ ] When a broker arrives: tolerate redelivered `OrderRestedEvent` / `OrderCancelledEvent` by order status (they carry no trade id); revise ADR 0003 §12, which now treats any event for a terminal order as an invariant violation.
 - [ ] Later: reconcile `HOLD` balances with live orders (ADR 0003 §15); until then exact balances in `SettlementIT` cover holds.
+- [ ] Stage 3 (Keycloak): delete `DevDataSeeder` and the header-based `CurrentUserProviderImpl`; users come from the realm file.
+- [ ] Later: index `orders.orders (user_id, id DESC)` for the order list, once there are many orders per user.
 
 ## Session log
 
@@ -47,3 +70,4 @@ Read this first at the start of every session. Update it at the end of each sess
 - 2026-12-25: PR #21 reviewed and approved (tradable-asset check, account lock order, `ASSET_NOT_FOUND` → 404). Resources and plan links added here.
 - 2026-12-28: PR #22 settlement reviewed and approved; `SettlementIT` covers full, partial, IOC, buyer-as-maker and multi-trade fills.
 - 2026-12-29: PR #23 cancellation reviewed; repeated, concurrent, foreign-order and partially filled cancels covered in `OrderControllerIT`.
+- 2026-12-31: PR #24 reviewed: portfolio, order pagination, `/api` prefix; `BaseIT.cleanUp` deletes matching commands first, which fixed orphan book entries between tests.

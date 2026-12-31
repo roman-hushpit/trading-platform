@@ -2,6 +2,8 @@ package ua.rhushpit.trading.orders.it;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,16 +32,19 @@ import ua.rhushpit.trading.ledger.model.AccountPurpose;
 import ua.rhushpit.trading.orders.CancellationResult;
 import ua.rhushpit.trading.orders.CreateOrderRequest;
 import ua.rhushpit.trading.orders.OrderDetails;
+import ua.rhushpit.trading.orders.OrderPage;
 import ua.rhushpit.trading.orders.OrderService;
 import ua.rhushpit.trading.orders.OrderStatus;
 import ua.rhushpit.trading.orders.OrderType;
-import ua.rhushpit.trading.orders.internal.api.OrderController;
+import ua.rhushpit.trading.shared.exception.UnauthorizedAccessException;
 import ua.rhushpit.trading.shared.model.PlatformUser;
 import ua.rhushpit.trading.shared.model.Side;
 import ua.rhushpit.trading.shared.model.TimeInForce;
+import ua.rhushpit.trading.shared.web.CurrentUserProvider;
 
 class OrderControllerIT extends BaseIT {
-    public static final String AAPL = "AAPL";
+    private static final String AAPL = "AAPL";
+    private final UUID TEST_USER_ID = UUID.randomUUID();
 
     @Autowired
     private RestTestClient restTestClient;
@@ -57,9 +64,90 @@ class OrderControllerIT extends BaseIT {
     @Autowired
     private TradingTestSupport trading;
 
+    @MockitoBean
+    private CurrentUserProvider currentUserProvider;
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(currentUserProvider.getCurrentUser()).thenReturn(new PlatformUser(TEST_USER_ID));
+    }
+
+    @Test
+    void shouldReturnOnlyCurrentUsersOrders() {
+        PlatformUser user = trading.userWithUsd(100_000L);
+        PlatformUser otherUser = trading.userWithUsd(100_000L);
+        UUID userOrderId = trading.buyGtc(user, AAPL, 1L, 10_000L);
+        trading.buyGtc(otherUser, AAPL, 1L, 10_000L);
+        given(currentUserProvider.getCurrentUser()).willReturn(user);
+
+        OrderPage response = restTestClient
+                .get()
+                .uri("/api/orders")
+                .header("X-USER-ID", user.id().toString())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(OrderPage.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(response).isNotNull();
+        assertThat(response.items()).extracting(OrderDetails::id).containsExactly(userOrderId);
+        assertThat(response.nextCursor()).isNull();
+        assertThat(response.hasMore()).isFalse();
+    }
+
+    @Test
+    void shouldPageThroughOrdersFromNewestToOldest() {
+        PlatformUser user = new PlatformUser(TEST_USER_ID);
+        trading.deposit(user, "USD", 100_000L);
+        UUID oldest = trading.buyGtc(user, AAPL, 1L, 10_000L);
+        UUID middle = trading.buyGtc(user, AAPL, 1L, 10_000L);
+        UUID newest = trading.buyGtc(user, AAPL, 1L, 10_000L);
+
+        OrderPage firstPage = getOrders("/api/orders?limit=2");
+        assertThat(firstPage.items()).extracting(OrderDetails::id).containsExactly(newest, middle);
+        assertThat(firstPage.hasMore()).isTrue();
+        assertThat(firstPage.nextCursor()).isEqualTo(middle);
+
+        OrderPage secondPage = getOrders("/api/orders?limit=2&cursor=" + firstPage.nextCursor());
+        assertThat(secondPage.items()).extracting(OrderDetails::id).containsExactly(oldest);
+        assertThat(secondPage.hasMore()).isFalse();
+        assertThat(secondPage.nextCursor()).isNull();
+    }
+
+    @Test
+    void shouldNotReportMoreWhenLastPageIsExactlyFull() {
+        PlatformUser user = new PlatformUser(TEST_USER_ID);
+        trading.deposit(user, "USD", 100_000L);
+        UUID older = trading.buyGtc(user, AAPL, 1L, 10_000L);
+        UUID newer = trading.buyGtc(user, AAPL, 1L, 10_000L);
+
+        OrderPage page = getOrders("/api/orders?limit=2");
+
+        assertThat(page.items()).extracting(OrderDetails::id).containsExactly(newer, older);
+        assertThat(page.hasMore()).isFalse();
+        assertThat(page.nextCursor()).isNull();
+    }
+
+    @Test
+    void shouldReturnViolationsAsListForMalformedCursor() {
+        String body = restTestClient
+                .get()
+                .uri("/api/orders?cursor=not-a-uuid")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(400)
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(body).contains("\"violations\":[\"cursor: invalid value\"]").doesNotContain("java.");
+    }
+
     @Test
     void shouldPlaceBuyLimitOrderAndHoldFunds() {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
 
         fundUserAsset(userId, "USD", 200_000L);
 
@@ -69,7 +157,8 @@ class OrderControllerIT extends BaseIT {
 
         OrderDetails response = restTestClient
                 .post()
-                .uri("/orders")
+                .uri("/api/orders")
+                .header("X-USER-ID", userId.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(request)
                 .exchange()
@@ -119,7 +208,8 @@ class OrderControllerIT extends BaseIT {
 
         var errorResponse = restTestClient
                 .post()
-                .uri("/orders")
+                .uri("/api/orders")
+                .header("X-USER-ID", TEST_USER_ID.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(request)
                 .exchange()
@@ -144,7 +234,8 @@ class OrderControllerIT extends BaseIT {
 
         var errorResponse = restTestClient
                 .post()
-                .uri("/orders")
+                .uri("/api/orders")
+                .header("X-USER-ID", TEST_USER_ID.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(request)
                 .exchange()
@@ -164,7 +255,7 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldNotCreateSecondOrderForSameClientIdAndContent() {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
 
         fundUserAsset(userId, "USD", 200_000L);
 
@@ -174,8 +265,9 @@ class OrderControllerIT extends BaseIT {
 
         OrderDetails response = restTestClient
                 .post()
-                .uri("/orders")
+                .uri("/api/orders")
                 .contentType(MediaType.APPLICATION_JSON)
+                .header("X-USER-ID", userId.toString())
                 .body(request)
                 .exchange()
                 .expectStatus()
@@ -185,8 +277,9 @@ class OrderControllerIT extends BaseIT {
                 .getResponseBody();
         OrderDetails secondResponse = restTestClient
                 .post()
-                .uri("/orders")
+                .uri("/api/orders")
                 .contentType(MediaType.APPLICATION_JSON)
+                .header("X-USER-ID", userId.toString())
                 .body(request)
                 .exchange()
                 .expectStatus()
@@ -210,7 +303,7 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldNotCreateSecondOrderForDifferContent() {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
 
         fundUserAsset(userId, "USD", 200_000L);
         // 2. Place BUY 10 AAPL @ $150.00 (15,000 cents) -> hold = 10 * 15,000 + 10 * 100 = 151,000 cents
@@ -219,8 +312,9 @@ class OrderControllerIT extends BaseIT {
 
         OrderDetails response = restTestClient
                 .post()
-                .uri("/orders")
+                .uri("/api/orders")
                 .contentType(MediaType.APPLICATION_JSON)
+                .header("X-USER-ID", userId.toString())
                 .body(request)
                 .exchange()
                 .expectStatus()
@@ -233,8 +327,9 @@ class OrderControllerIT extends BaseIT {
 
         ProblemDetail errorResponse = restTestClient
                 .post()
-                .uri("/orders")
+                .uri("/api/orders")
                 .contentType(MediaType.APPLICATION_JSON)
+                .header("X-USER-ID", userId.toString())
                 .body(secondRequest)
                 .exchange()
                 .expectStatus()
@@ -260,7 +355,7 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldRejectOrderWhenInsufficientFundsToBuy() {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
 
         transactionTemplate.execute(_ -> accountService.getOrCreateUserAccount(userId, "USD", AccountPurpose.USER));
 
@@ -270,8 +365,9 @@ class OrderControllerIT extends BaseIT {
 
         OrderDetails response = restTestClient
                 .post()
-                .uri("/orders")
+                .uri("/api/orders")
                 .contentType(MediaType.APPLICATION_JSON)
+                .header("X-USER-ID", userId.toString())
                 .body(request)
                 .exchange()
                 .expectStatus()
@@ -315,7 +411,7 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldPlaceSellLimitOrderAndHoldShares() {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
         fundUserAsset(userId, AAPL, 15L);
 
         CreateOrderRequest request = new CreateOrderRequest(
@@ -323,8 +419,9 @@ class OrderControllerIT extends BaseIT {
 
         OrderDetails response = restTestClient
                 .post()
-                .uri("/orders")
+                .uri("/api/orders")
                 .contentType(MediaType.APPLICATION_JSON)
+                .header("X-USER-ID", userId.toString())
                 .body(request)
                 .exchange()
                 .expectStatus()
@@ -361,7 +458,7 @@ class OrderControllerIT extends BaseIT {
 
     @RepeatedTest(10)
     void shouldCreateOnlyOneOrderAndOneHoldWhenSameClientOrderIdSentConcurrently() throws Exception {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
         fundUserAsset(userId, "USD", 500_000L);
 
         CreateOrderRequest request = new CreateOrderRequest(
@@ -375,7 +472,8 @@ class OrderControllerIT extends BaseIT {
             startLatch.await();
             return restTestClient
                     .post()
-                    .uri("/orders")
+                    .uri("/api/orders")
+                    .header("X-USER-ID", userId.toString())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
                     .exchange()
@@ -432,7 +530,7 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldGetExistingOrder() {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
         var limitPrice = 14_900L;
         var symbol = AAPL;
         var quantity = 10L;
@@ -444,7 +542,8 @@ class OrderControllerIT extends BaseIT {
 
         OrderDetails response = restTestClient
                 .get()
-                .uri("/orders/{orderId}", orderId)
+                .uri("/api/orders/{orderId}", orderId)
+                .header("X-USER-ID", userId.toString())
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -484,23 +583,24 @@ class OrderControllerIT extends BaseIT {
     }
 
     @Test
-    void shouldReturnNotFoundForUnknownOrder() {
+    void shouldReturnUnauthorizedWhenUserIsNotIdentified() {
+        given(currentUserProvider.getCurrentUser()).willThrow(new UnauthorizedAccessException());
         ProblemDetail response = restTestClient
                 .get()
-                .uri("/orders/{orderId}", UUID.randomUUID())
+                .uri("/api/orders/{orderId}", UUID.randomUUID())
                 .exchange()
                 .expectStatus()
-                .isNotFound()
+                .isUnauthorized()
                 .expectBody(ProblemDetail.class)
                 .returnResult()
                 .getResponseBody();
 
-        assertThat(response).extracting(ProblemDetail::getStatus).isEqualTo(404);
+        assertThat(response).extracting(ProblemDetail::getStatus).isEqualTo(401);
     }
 
     @Test
     void shouldCancelExistingOrder() {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
         PlatformUser platformUser = new PlatformUser(userId);
         var limitPrice = 14_900L;
         var symbol = AAPL;
@@ -511,7 +611,8 @@ class OrderControllerIT extends BaseIT {
 
         restTestClient
                 .delete()
-                .uri("/orders/{orderId}", orderId)
+                .uri("/api/orders/{orderId}", orderId)
+                .header("X-USER-ID", userId.toString())
                 .exchange()
                 .expectStatus()
                 .isAccepted();
@@ -538,7 +639,7 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldCancelPartiallyFilledOrder() {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
         PlatformUser buyer = new PlatformUser(userId);
         var symbol = AAPL;
         var quantity = 10L;
@@ -553,7 +654,8 @@ class OrderControllerIT extends BaseIT {
 
         restTestClient
                 .delete()
-                .uri("/orders/{orderId}", buyOrderId)
+                .uri("/api/orders/{orderId}", buyOrderId)
+                .header("X-USER-ID", userId.toString())
                 .exchange()
                 .expectStatus()
                 .isAccepted();
@@ -583,9 +685,11 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldReturnNotFoundWhenCancellingUnknownOrder() {
+        var userId = TEST_USER_ID;
         restTestClient
                 .delete()
-                .uri("/orders/{orderId}", UUID.randomUUID())
+                .uri("/api/orders/{orderId}", UUID.randomUUID())
+                .header("X-USER-ID", userId.toString())
                 .exchange()
                 .expectStatus()
                 .isNotFound();
@@ -593,6 +697,7 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldNotExposeOrCancelOrderOfAnotherUser() {
+        var userId = TEST_USER_ID;
         // given: a live order that belongs to somebody other than the calling user
         PlatformUser owner = trading.userWithUsd(200_000L);
         UUID orderId = trading.buyGtc(owner, AAPL, 10L, 14_900L);
@@ -601,13 +706,14 @@ class OrderControllerIT extends BaseIT {
         // when / then
         restTestClient
                 .get()
-                .uri("/orders/{orderId}", orderId)
+                .uri("/api/orders/{orderId}", orderId)
+                .header("X-USER-ID", userId.toString())
                 .exchange()
                 .expectStatus()
                 .isNotFound();
         restTestClient
                 .delete()
-                .uri("/orders/{orderId}", orderId)
+                .uri("/api/orders/{orderId}", orderId)
                 .exchange()
                 .expectStatus()
                 .isNotFound();
@@ -620,7 +726,7 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldAcceptRepeatedCancelWhileFirstIsStillPending() {
-        PlatformUser user = new PlatformUser(OrderController.DUMMY_USER);
+        PlatformUser user = new PlatformUser(TEST_USER_ID);
         trading.deposit(user, "USD", 200_000L);
         UUID orderId = trading.buyGtc(user, AAPL, 10L, 14_900L);
         trading.awaitMatching(AAPL);
@@ -638,21 +744,23 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldReturnNoContentWhenOrderIsAlreadyCancelled() {
-        PlatformUser user = new PlatformUser(OrderController.DUMMY_USER);
+        PlatformUser user = new PlatformUser(TEST_USER_ID);
         trading.deposit(user, "USD", 200_000L);
         UUID orderId = trading.buyGtc(user, AAPL, 10L, 14_900L);
         trading.awaitMatching(AAPL);
 
         restTestClient
                 .delete()
-                .uri("/orders/{orderId}", orderId)
+                .uri("/api/orders/{orderId}", orderId)
+                .header("X-USER-ID", user.id().toString())
                 .exchange()
                 .expectStatus()
                 .isAccepted();
         trading.awaitMatching(AAPL);
         restTestClient
                 .delete()
-                .uri("/orders/{orderId}", orderId)
+                .uri("/api/orders/{orderId}", orderId)
+                .header("X-USER-ID", user.id().toString())
                 .exchange()
                 .expectStatus()
                 .isNoContent();
@@ -662,7 +770,7 @@ class OrderControllerIT extends BaseIT {
 
     @Test
     void shouldReturnErrorWhenOrderInNotCanceledFinalState() {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
         var limitPrice = 14_900L;
         var quantity = 10L;
 
@@ -676,7 +784,8 @@ class OrderControllerIT extends BaseIT {
 
         restTestClient
                 .delete()
-                .uri("/orders/{orderId}", orderId)
+                .uri("/api/orders/{orderId}", orderId)
+                .header("X-USER-ID", userId.toString())
                 .exchange()
                 .expectStatus()
                 .isEqualTo(409);
@@ -687,7 +796,7 @@ class OrderControllerIT extends BaseIT {
 
     @RepeatedTest(20)
     void shouldCancelExistingOrderWhenCalledTwiceWithoutError() throws Exception {
-        UUID userId = OrderController.DUMMY_USER;
+        UUID userId = TEST_USER_ID;
         PlatformUser platformUser = new PlatformUser(userId);
         var limitPrice = 14_900L;
         var symbol = AAPL;
@@ -696,8 +805,11 @@ class OrderControllerIT extends BaseIT {
         UUID orderId = trading.buyGtc(platformUser, symbol, quantity, limitPrice);
         trading.awaitMatching(symbol);
 
-        Callable<RestTestClient.ResponseSpec> cancel =
-                () -> restTestClient.delete().uri("/orders/{orderId}", orderId).exchange();
+        Callable<RestTestClient.ResponseSpec> cancel = () -> restTestClient
+                .delete()
+                .uri("/api/orders/{orderId}", orderId)
+                .header("X-USER-ID", userId.toString())
+                .exchange();
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             CountDownLatch start = new CountDownLatch(1);
             Future<RestTestClient.ResponseSpec> first = executor.submit(() -> {
@@ -722,7 +834,9 @@ class OrderControllerIT extends BaseIT {
         assertCancelledOnce(orderId, platformUser);
     }
 
-    /** Expects a BUY funded with exactly 200_000 and cancelled without any fills. */
+    /**
+     * Expects a BUY funded with exactly 200_000 and cancelled without any fills.
+     */
     private void assertCancelledOnce(UUID orderId, PlatformUser user) {
         assertThat(trading.cancelCommands(orderId)).isEqualTo(1L);
         assertThat(trading.order(orderId).status()).isEqualTo(OrderStatus.CANCELLED);
@@ -732,6 +846,20 @@ class OrderControllerIT extends BaseIT {
 
         assertLedgerReconciles();
         trading.assertTradingReconciles();
+    }
+
+    private OrderPage getOrders(String uri) {
+        OrderPage page = restTestClient
+                .get()
+                .uri(uri)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(OrderPage.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(page).isNotNull();
+        return page;
     }
 
     private void fundUserAsset(UUID userId, String assetCode, long amount) {

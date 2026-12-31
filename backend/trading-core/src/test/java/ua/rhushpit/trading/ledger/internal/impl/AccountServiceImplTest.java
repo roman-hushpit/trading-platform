@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import ua.rhushpit.trading.ledger.AssetBalanceSummary;
 import ua.rhushpit.trading.ledger.exception.AccountNotFoundException;
 import ua.rhushpit.trading.ledger.exception.UnsupportedAccountPurposeException;
 import ua.rhushpit.trading.ledger.exception.UnsupportedAssetException;
@@ -24,6 +26,7 @@ import ua.rhushpit.trading.ledger.internal.data.entity.AccountEntity;
 import ua.rhushpit.trading.ledger.internal.data.repository.AccountRepository;
 import ua.rhushpit.trading.ledger.internal.data.repository.AssetsRepository;
 import ua.rhushpit.trading.ledger.model.AccountPurpose;
+import ua.rhushpit.trading.ledger.model.AssetKind;
 
 @ExtendWith(MockitoExtension.class)
 class AccountServiceImplTest {
@@ -126,6 +129,18 @@ class AccountServiceImplTest {
 
         assertThatThrownBy(() -> service.getSystemAccount("BTC", AccountPurpose.FEES))
                 .isInstanceOf(AccountNotFoundException.class);
+    }
+
+    @Test
+    void shouldReturnUserBalanceSummariesFromRepository() {
+        List<AssetBalanceSummary> balances =
+                List.of(new AssetBalanceSummary("USD", AssetKind.CURRENCY, 2, 1_000L, 250L, 1_250L));
+        when(accountRepository.findUserBalanceSummaries(USER_ID)).thenReturn(balances);
+
+        List<AssetBalanceSummary> result = service.getUserBalances(USER_ID);
+
+        assertThat(result).isSameAs(balances);
+        verify(accountRepository).findUserBalanceSummaries(USER_ID);
     }
 
     private static AccountEntity accountEntity(UUID id) {

@@ -10,42 +10,46 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import ua.rhushpit.trading.orders.CancellationResult;
 import ua.rhushpit.trading.orders.CreateOrderRequest;
 import ua.rhushpit.trading.orders.OrderDetails;
+import ua.rhushpit.trading.orders.OrderPage;
 import ua.rhushpit.trading.orders.OrderService;
 import ua.rhushpit.trading.orders.internal.exception.OrderNotCancellableException;
 import ua.rhushpit.trading.orders.internal.exception.OrderNotFoundException;
 import ua.rhushpit.trading.shared.model.PlatformUser;
+import ua.rhushpit.trading.shared.web.CurrentUserProvider;
 
 @RequiredArgsConstructor
 @RestController
+@RequestMapping("/api/orders")
 public class OrderController {
 
-    public static final UUID DUMMY_USER = UUID.randomUUID();
     private final OrderService orderService;
+    private final CurrentUserProvider currentUserProvider;
 
-    @PostMapping("/orders")
+    @PostMapping
     public ResponseEntity<OrderDetails> placeOrder(@Valid @RequestBody CreateOrderRequest request) {
-        PlatformUser user = new PlatformUser(DUMMY_USER);
-
-        var orderResponse = orderService.placeOrder(request, user);
+        PlatformUser currentUser = currentUserProvider.getCurrentUser();
+        var orderResponse = orderService.placeOrder(request, currentUser);
         return orderResponse.created()
                 ? ResponseEntity.status(HttpStatus.CREATED).body(orderResponse.order())
                 : ResponseEntity.ok(orderResponse.order());
     }
 
-    @GetMapping("/orders/{orderId}")
+    @GetMapping("/{orderId}")
     public OrderDetails getOrder(@PathVariable UUID orderId) {
-        PlatformUser user = new PlatformUser(DUMMY_USER);
-        return orderService.getOrder(orderId, user);
+        PlatformUser currentUser = currentUserProvider.getCurrentUser();
+        return orderService.getOrder(orderId, currentUser);
     }
 
-    @DeleteMapping("/orders/{orderId}")
+    @DeleteMapping("/{orderId}")
     public ResponseEntity<Void> cancelOrder(@PathVariable UUID orderId) {
-        PlatformUser user = new PlatformUser(DUMMY_USER);
-        CancellationResult result = orderService.cancelOrder(orderId, user);
+        PlatformUser currentUser = currentUserProvider.getCurrentUser();
+        CancellationResult result = orderService.cancelOrder(orderId, currentUser);
         return switch (result) {
             case CancellationResult.Accepted _ -> ResponseEntity.accepted().build();
             case CancellationResult.NotCancellable notCancellable ->
@@ -56,5 +60,13 @@ public class OrderController {
                 };
             case CancellationResult.NotFound _ -> throw new OrderNotFoundException(orderId);
         };
+    }
+
+    @GetMapping
+    public OrderPage getOrders(
+            @RequestParam(required = false) UUID cursor, @RequestParam(defaultValue = "20") int limit) {
+        int safeLimit = Math.clamp(limit, 1, 100);
+        PlatformUser currentUser = currentUserProvider.getCurrentUser();
+        return orderService.getOrders(currentUser, cursor, safeLimit);
     }
 }

@@ -6,6 +6,8 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.ledger.AccountService;
@@ -26,6 +28,7 @@ import ua.rhushpit.trading.orders.CancellationResult;
 import ua.rhushpit.trading.orders.CancellationResultReason;
 import ua.rhushpit.trading.orders.CreateOrderRequest;
 import ua.rhushpit.trading.orders.OrderDetails;
+import ua.rhushpit.trading.orders.OrderPage;
 import ua.rhushpit.trading.orders.OrderResponse;
 import ua.rhushpit.trading.orders.OrderService;
 import ua.rhushpit.trading.orders.internal.data.entity.OrderEntity;
@@ -103,6 +106,21 @@ public class OrderServiceImpl implements OrderService {
                 .findByIdAndUserId(orderId, user.id())
                 .map(orderMapper::toDomain)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
+    }
+
+    @Override
+    public OrderPage getOrders(PlatformUser user, UUID cursor, int limit) {
+        Pageable pageRequest = PageRequest.of(0, limit + 1);
+        List<OrderEntity> rows = (cursor == null)
+                ? orderRepository.findByUserIdOrderByIdDesc(user.id(), pageRequest)
+                : orderRepository.findByUserIdAndIdLessThanOrderByIdDesc(user.id(), cursor, pageRequest);
+
+        boolean hasMore = rows.size() > limit;
+        List<OrderDetails> items =
+                rows.stream().limit(limit).map(orderMapper::toDomain).toList();
+
+        UUID nextCursor = hasMore ? items.getLast().id() : null;
+        return new OrderPage(items, nextCursor, hasMore);
     }
 
     private OrderResponse createNewOrder(CreateOrderRequest order, PlatformUser user) {

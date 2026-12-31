@@ -1,6 +1,7 @@
 package ua.rhushpit.trading.shared.exception;
 
 public enum ErrorCode {
+    VALIDATION_FAILED,
     ORDER_NOT_FOUND,
     ACCOUNT_NOT_FOUND,
     IDEMPOTENCY_CONFLICT,
@@ -12,5 +13,6 @@ public enum ErrorCode {
     UNSUPPORTED_ACCOUNT_PURPOSE,
     INSUFFICIENT_FUNDS,
     SETTLEMENT_INVARIANT_VIOLATION,
+    UNAUTHORIZED_ACCESS,
     LEDGER_ERROR
 }
