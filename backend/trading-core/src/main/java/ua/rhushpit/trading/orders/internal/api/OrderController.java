@@ -1,6 +1,7 @@
 package ua.rhushpit.trading.orders.internal.api;
 
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,7 @@ import ua.rhushpit.trading.orders.CreateOrderRequest;
 import ua.rhushpit.trading.orders.OrderDetails;
 import ua.rhushpit.trading.orders.OrderPage;
 import ua.rhushpit.trading.orders.OrderService;
+import ua.rhushpit.trading.orders.OrderStatus;
 import ua.rhushpit.trading.orders.internal.exception.OrderNotCancellableException;
 import ua.rhushpit.trading.orders.internal.exception.OrderNotFoundException;
 import ua.rhushpit.trading.shared.model.PlatformUser;
@@ -64,9 +66,11 @@ public class OrderController {
 
     @GetMapping
     public OrderPage getOrders(
-            @RequestParam(required = false) UUID cursor, @RequestParam(defaultValue = "20") int limit) {
+            @RequestParam(required = false) UUID cursor,
+            @RequestParam(defaultValue = "20") int limit,
+            @RequestParam(required = false) List<OrderStatus> statuses) {
         int safeLimit = Math.clamp(limit, 1, 100);
         PlatformUser currentUser = currentUserProvider.getCurrentUser();
-        return orderService.getOrders(currentUser, cursor, safeLimit);
+        return orderService.getOrders(currentUser, statuses, cursor, safeLimit);
     }
 }

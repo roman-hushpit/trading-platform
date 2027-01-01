@@ -30,10 +30,11 @@ Read this first at the start of every session. Update it at the end of each sess
 - Balances: read `USER` and `HOLD` in one query, never create accounts on `GET`; the API says `available` / `held` / `total`.
 - Amounts are integers in minor units with `scale` next to them; only the UI formats them.
 - All REST endpoints live under `/api`, so they never clash with UI routes; ADRs omit the prefix.
-- Order list: `GET /api/orders?limit=&cursor=`, newest first; pass `nextCursor` back as `cursor` while `hasMore` is true.
+- Order list: `GET /api/orders?statuses=&limit=&cursor=`, newest first. `statuses` is a comma-separated list; without it all orders are returned. Pass `nextCursor` back as `cursor` with the same `statuses` while `hasMore` is true.
+- Order tabs: Active = `ACCEPTED`, `OPEN`, `PARTIALLY_FILLED`; Closed = `FILLED`, `CANCELLED`, `REJECTED`. No counters on the tabs: the API does not return totals.
+- Cancel: `DELETE /api/orders/{id}` returns `202` (accepted, not cancelled yet), `204` (already cancelled) or `409` (filled or rejected).
 - Validation errors: `400` with `violations`, always a list of `field: message`.
 - The UI hides positions with `total = 0`, except USD: an empty security account stays after a rejected BUY or a full sale.
-
 - The platform is called Zvid in the UI. The repo and Java packages keep their names.
 - UI code comes as patches: Claude has no write access to the repo.
 - UI libraries: TanStack Query (server state), zod (response validation), SCSS Modules with colours as CSS variables in `src/styles/_tokens.scss`.
@@ -64,7 +65,8 @@ Follow this in every UI patch. It is based on [How to Structure a Scalable React
 - **Merged:** order lookup and cancellation end to end (PR23): `GET` and `DELETE /orders/{orderId}`, idempotent `CANCEL`.
 - **Merged:** portfolio and order list for the UI (PR #24): `GET /api/portfolio`, `GET /api/orders` with a cursor, `CurrentUserProvider`, two dev users in `DevDataSeeder`.
 - **UI design:** done, see `docs/design/`.
-- **UI patch 1:** scaffold, user switcher, cash and positions, loading and server-down states; structure from the frontend guide.
+- **Merged:** UI patch 1 (PR #26): scaffold, user switcher, cash and positions, loading and server-down states; structure from the frontend guide.
+- **Backend for UI patch 2:** status filter in `GET /api/orders` (`OrderSpecifications`, `findCursorPage`).
 
 ## Open follow-ups
 
@@ -90,4 +92,5 @@ Follow this in every UI patch. It is based on [How to Structure a Scalable React
 - 2026-12-29: PR #23 cancellation reviewed; repeated, concurrent, foreign-order and partially filled cancels covered in `OrderControllerIT`.
 - 2026-12-31: PR #24 reviewed: portfolio, order pagination, `/api` prefix; `BaseIT.cleanUp` deletes matching commands first, which fixed orphan book entries between tests.
 - 2026-12-31: UI design finished in Claude Design (name Zvid, green theme, one screen and five states); UI patch 1 prepared.
-  2027-01-01: PR #26 reviewed: UI scaffold, portfolio screen; `InvalidResponseError` and `isRetryable` in `apiClient`, ESLint blocks relative imports between features.
+- 2027-01-01: PR #26 reviewed: UI scaffold, portfolio screen; `InvalidResponseError` and `isRetryable` in `apiClient`, ESLint blocks relative imports between features.
+- 2027-01-01: status filter for the order list reviewed; filter and cursor work in one query, an unknown status returns `400`.

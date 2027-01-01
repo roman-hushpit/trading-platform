@@ -6,8 +6,6 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.ledger.AccountService;
@@ -31,9 +29,11 @@ import ua.rhushpit.trading.orders.OrderDetails;
 import ua.rhushpit.trading.orders.OrderPage;
 import ua.rhushpit.trading.orders.OrderResponse;
 import ua.rhushpit.trading.orders.OrderService;
+import ua.rhushpit.trading.orders.OrderStatus;
 import ua.rhushpit.trading.orders.internal.data.entity.OrderEntity;
 import ua.rhushpit.trading.orders.internal.data.mapper.OrderMapper;
 import ua.rhushpit.trading.orders.internal.data.repository.OrderRepository;
+import ua.rhushpit.trading.orders.internal.data.repository.OrderSpecifications;
 import ua.rhushpit.trading.orders.internal.exception.ClientOrderIdConflictException;
 import ua.rhushpit.trading.orders.internal.exception.InvalidOrderException;
 import ua.rhushpit.trading.orders.internal.exception.OrderNotFoundException;
@@ -54,6 +54,7 @@ public class OrderServiceImpl implements OrderService {
     private final PostTransactionService postTransactionService;
     private final OrderRepository orderRepository;
     private final OrderMapper orderMapper;
+    private final OrderSpecifications orderSpecifications;
     private final AssetService assetService;
     private final FeeService feeService;
 
@@ -109,11 +110,9 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    public OrderPage getOrders(PlatformUser user, UUID cursor, int limit) {
-        Pageable pageRequest = PageRequest.of(0, limit + 1);
-        List<OrderEntity> rows = (cursor == null)
-                ? orderRepository.findByUserIdOrderByIdDesc(user.id(), pageRequest)
-                : orderRepository.findByUserIdAndIdLessThanOrderByIdDesc(user.id(), cursor, pageRequest);
+    public OrderPage getOrders(PlatformUser user, List<OrderStatus> statuses, UUID cursor, int limit) {
+        var spec = orderSpecifications.byFilter(new OrderSpecifications.OrderFilter(user.id(), statuses, cursor));
+        var rows = orderRepository.findCursorPage(spec, limit + 1);
 
         boolean hasMore = rows.size() > limit;
         List<OrderDetails> items =
