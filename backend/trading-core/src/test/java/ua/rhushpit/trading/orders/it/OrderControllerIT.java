@@ -117,6 +117,66 @@ class OrderControllerIT extends BaseIT {
     }
 
     @Test
+    void shouldReturnOrdersWithSpecifiedStatus() {
+        PlatformUser user = new PlatformUser(TEST_USER_ID);
+        trading.deposit(user, "USD", 100_000L);
+        UUID oldest = trading.buyGtc(user, AAPL, 1L, 10_000L);
+        UUID newest = trading.buyGtc(user, AAPL, 1L, 10_000L);
+        UUID cancelled = trading.buyIoc(user, AAPL, 1L, 10_000L);
+        trading.awaitMatching(AAPL);
+
+        OrderPage firstPage = getOrders("/api/orders?limit=1&statuses=OPEN");
+        assertThat(firstPage.items()).extracting(OrderDetails::id).containsExactly(newest);
+        assertThat(firstPage.hasMore()).isTrue();
+        assertThat(firstPage.nextCursor()).isEqualTo(newest);
+
+        OrderPage secondPage = getOrders("/api/orders?limit=1&statuses=OPEN&cursor=" + firstPage.nextCursor());
+        assertThat(secondPage.items()).extracting(OrderDetails::id).containsExactly(oldest);
+        assertThat(secondPage.hasMore()).isFalse();
+        assertThat(secondPage.nextCursor()).isNull();
+
+        OrderPage pageWithCancelled = getOrders("/api/orders?limit=1&statuses=CANCELLED");
+        assertThat(pageWithCancelled.items()).extracting(OrderDetails::id).containsExactly(cancelled);
+        assertThat(pageWithCancelled.hasMore()).isFalse();
+        assertThat(pageWithCancelled.nextCursor()).isNull();
+    }
+
+    @Test
+    void shouldReturnAllWhenNoStatusesProvided() {
+        PlatformUser user = new PlatformUser(TEST_USER_ID);
+        trading.deposit(user, "USD", 100_000L);
+        UUID oldest = trading.buyGtc(user, AAPL, 1L, 10_000L);
+        UUID newest = trading.buyGtc(user, AAPL, 1L, 10_000L);
+        UUID cancelled = trading.buyIoc(user, AAPL, 1L, 10_000L);
+        trading.awaitMatching(AAPL);
+
+        OrderPage firstPage = getOrders("/api/orders?limit=3");
+        assertThat(firstPage.items())
+                .extracting(OrderDetails::id, OrderDetails::status)
+                .containsExactly(
+                        tuple(cancelled, OrderStatus.CANCELLED),
+                        tuple(newest, OrderStatus.OPEN),
+                        tuple(oldest, OrderStatus.OPEN));
+        assertThat(firstPage.hasMore()).isFalse();
+        assertThat(firstPage.nextCursor()).isNull();
+    }
+
+    @Test
+    void shouldReturnBadRequestWhenUnknownStatus() {
+        String body = restTestClient
+                .get()
+                .uri("/api/orders?statuses=UNKNOWN_STATUS")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(400)
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(body).contains("\"violations\":[\"statuses: invalid value\"]");
+    }
+
+    @Test
     void shouldNotReportMoreWhenLastPageIsExactlyFull() {
         PlatformUser user = new PlatformUser(TEST_USER_ID);
         trading.deposit(user, "USD", 100_000L);

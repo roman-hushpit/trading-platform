@@ -1,5 +1,6 @@
 package ua.rhushpit.trading.orders;
 
+import java.util.List;
 import java.util.UUID;
 import ua.rhushpit.trading.shared.model.PlatformUser;
 
@@ -11,5 +12,5 @@ public interface OrderService {
 
     OrderDetails getOrder(UUID orderId, PlatformUser user);
 
-    OrderPage getOrders(PlatformUser user, UUID cursor, int limit);
+    OrderPage getOrders(PlatformUser user, List<OrderStatus> statuses, UUID cursor, int limit);
 }

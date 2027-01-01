@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import ua.rhushpit.trading.ledger.AccountService;
@@ -36,12 +38,15 @@ import ua.rhushpit.trading.ledger.model.TransactionType;
 import ua.rhushpit.trading.matching.MatchingService;
 import ua.rhushpit.trading.matching.PlaceOrderCommand;
 import ua.rhushpit.trading.orders.CreateOrderRequest;
+import ua.rhushpit.trading.orders.OrderDetails;
+import ua.rhushpit.trading.orders.OrderPage;
 import ua.rhushpit.trading.orders.OrderResponse;
 import ua.rhushpit.trading.orders.OrderStatus;
 import ua.rhushpit.trading.orders.OrderType;
 import ua.rhushpit.trading.orders.internal.data.entity.OrderEntity;
 import ua.rhushpit.trading.orders.internal.data.mapper.OrderMapper;
 import ua.rhushpit.trading.orders.internal.data.repository.OrderRepository;
+import ua.rhushpit.trading.orders.internal.data.repository.OrderSpecifications;
 import ua.rhushpit.trading.orders.internal.exception.ClientOrderIdConflictException;
 import ua.rhushpit.trading.orders.internal.exception.InvalidOrderException;
 import ua.rhushpit.trading.shared.model.PlatformUser;
@@ -82,6 +87,9 @@ class OrderServiceImplTest {
     @Mock
     private FeeService feeService;
 
+    @Mock
+    private OrderSpecifications orderSpecifications;
+
     private OrderServiceImpl service;
 
     @BeforeEach
@@ -104,6 +112,7 @@ class OrderServiceImplTest {
                 postTransactionService,
                 orderRepository,
                 new OrderMapper(),
+                orderSpecifications,
                 assetService,
                 feeService);
     }
@@ -297,5 +306,71 @@ class OrderServiceImplTest {
                 .thenReturn(Optional.of(existing));
         assertThatThrownBy(() -> service.placeOrder(request, USER)).isInstanceOf(ClientOrderIdConflictException.class);
         verifyNoInteractions(accountService, postTransactionService, matchingService);
+    }
+
+    @Test
+    void shouldReturnOrderPageWithNextCursorWhenMoreOrdersExist() {
+        UUID cursor = UUID.randomUUID();
+        List<OrderStatus> statuses = List.of(OrderStatus.OPEN, OrderStatus.PARTIALLY_FILLED);
+        int limit = 2;
+
+        OrderEntity order1 = orderEntity(UUID.randomUUID(), OrderStatus.OPEN);
+        OrderEntity order2 = orderEntity(UUID.randomUUID(), OrderStatus.PARTIALLY_FILLED);
+        OrderEntity extraOrder3 = orderEntity(UUID.randomUUID(), OrderStatus.OPEN);
+
+        Specification<OrderEntity> mockSpec = (_, _, _) -> null;
+        when(orderSpecifications.byFilter(new OrderSpecifications.OrderFilter(USER_ID, statuses, cursor)))
+                .thenReturn(mockSpec);
+        when(orderRepository.findCursorPage(mockSpec, limit + 1)).thenReturn(List.of(order1, order2, extraOrder3));
+
+        OrderPage page = service.getOrders(USER, statuses, cursor, limit);
+
+        assertThat(page.hasMore()).isTrue();
+        assertThat(page.items()).hasSize(2);
+        assertThat(page.items()).extracting(OrderDetails::id).containsExactly(order1.getId(), order2.getId());
+        assertThat(page.nextCursor()).isEqualTo(order2.getId());
+    }
+
+    private static OrderEntity orderEntity(UUID id, OrderStatus status) {
+        OrderEntity entity = switch (status) {
+            case ACCEPTED -> new OrderEntity(id, OrderStatus.ACCEPTED);
+            case REJECTED -> new OrderEntity(id, OrderStatus.REJECTED);
+            case OPEN -> {
+                OrderEntity open = new OrderEntity(id, OrderStatus.ACCEPTED);
+                open.markOpen();
+                yield open;
+            }
+            case PARTIALLY_FILLED -> {
+                OrderEntity partial = new OrderEntity(id, OrderStatus.ACCEPTED);
+                partial.setSide(Side.SELL);
+                partial.setQuantity(10L);
+                partial.setHeldAmount(10L);
+                partial.recordExecution(4L, 15_000L, 0L);
+                yield partial;
+            }
+            case FILLED -> {
+                OrderEntity filled = new OrderEntity(id, OrderStatus.ACCEPTED);
+                filled.setSide(Side.SELL);
+                filled.setQuantity(10L);
+                filled.setHeldAmount(10L);
+                filled.recordExecution(10L, 15_000L, 0L);
+                yield filled;
+            }
+            case CANCELLED -> {
+                OrderEntity cancelled = new OrderEntity(id, OrderStatus.ACCEPTED);
+                cancelled.markCancelled();
+                yield cancelled;
+            }
+        };
+
+        entity.setClientOrderId("client-" + id);
+        entity.setUserId(USER_ID);
+        entity.setType(OrderType.LIMIT);
+        entity.setTimeInForce(TimeInForce.GTC);
+        entity.setSymbol(AAPL);
+        entity.setSide(Side.BUY);
+        entity.setLimitPrice(15_000L);
+        entity.setQuantity(10L);
+        return entity;
     }
 }
