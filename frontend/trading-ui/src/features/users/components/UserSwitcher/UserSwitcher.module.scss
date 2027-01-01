@@ -1,0 +1,22 @@
+@use '@/styles/mixins' as *;
+
+.switcher {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+
+.user {
+  @include button($radius: 11px);
+
+  padding: 0 16px;
+  background: transparent;
+  color: var(--text-secondary);
+
+  &[aria-pressed='true'] {
+    background: var(--text);
+    color: var(--bg);
+  }
+}

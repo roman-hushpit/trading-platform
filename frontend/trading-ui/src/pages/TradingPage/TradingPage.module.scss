@@ -1,0 +1,24 @@
+@use '@/styles/mixins' as *;
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100vh;
+  padding: 14px;
+}
+
+.header {
+  @include panel;
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 28px;
+  padding: 14px 20px;
+}
+
+/* The data may be out of date: the server did not answer. */
+.stale {
+  opacity: 0.62;
+}

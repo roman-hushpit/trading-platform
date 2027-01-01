@@ -1,0 +1,30 @@
+// Design tokens: the only place where raw colours live. Components use var(--name).
+// They are CSS variables, not SCSS ones, so they are visible in the browser dev tools.
+:root {
+  color-scheme: dark;
+
+  --bg: #0a0f12;
+  --panel: #131b1f;
+  --panel-raised: #1a252a;
+  --control: #24323a;
+  --track: #2b3a41;
+
+  --text: #e8eef1;
+  --text-secondary: #c2ced4;
+  --text-muted: #a9b8c0;
+
+  --buy: #35c9a5;
+  --sell: #ff8552;
+  --held: #ecd96f;
+  --available: #c2ced4;
+
+  --danger-bg: #4a1b16;
+  --danger-text: #ffe3de;
+
+  --radius-panel: 20px;
+  --radius-card: 16px;
+  --radius-control: 12px;
+
+  --font-body: 'Inter Variable', system-ui, sans-serif;
+  --font-heading: 'Inter Tight Variable', 'Inter Variable', system-ui, sans-serif;
+}

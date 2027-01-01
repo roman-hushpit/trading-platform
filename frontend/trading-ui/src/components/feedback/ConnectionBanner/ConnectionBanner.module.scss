@@ -1,0 +1,30 @@
+@use '@/styles/mixins' as *;
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 14px 12px 20px;
+  border-radius: var(--radius-panel);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 13px;
+}
+
+.text {
+  flex: 1 1 280px;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.retry {
+  @include button;
+
+  padding: 0 18px;
+  background: var(--danger-text);
+  color: var(--danger-bg);
+}

@@ -1,0 +1,20 @@
+.track {
+  display: flex;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--track);
+}
+
+.available,
+.held {
+  transition: width 0.3s;
+}
+
+.available {
+  background: var(--available);
+}
+
+.held {
+  background: var(--held);
+}

@@ -36,7 +36,20 @@ Read this first at the start of every session. Update it at the end of each sess
 
 - The platform is called Zvid in the UI. The repo and Java packages keep their names.
 - UI code comes as patches: Claude has no write access to the repo.
-- UI libraries: TanStack Query (server state), zod (response validation), CSS Modules with variables from `index.css`.
+- UI libraries: TanStack Query (server state), zod (response validation), SCSS Modules with colours as CSS variables in `src/styles/_tokens.scss`.
+
+## Frontend guide
+
+Follow this in every UI patch. It is based on [How to Structure a Scalable React Project (2026 Guide)](https://medium.com/@kasunnadeera100/how-to-structure-a-scalable-react-project-2026-guide-d533298dff24); the folder tree is in `frontend/trading-ui/README.md`.
+
+- Split by feature: `features/<name>/{api,hooks,components}` with `index.ts` as the public API. Features never import each other.
+- Dependencies: `pages` → `features` → `components`, `lib`, `utils`. ESLint checks this.
+- `pages/` are thin: they put features together. `components/` know nothing about the business. `lib/` wraps technical things, `utils/` are pure functions without React.
+- One folder per component with its `.module.scss` and `.test.tsx`.
+- Server state only in TanStack Query. Client state in `useState`; Zustand only when several features share UI state.
+- `styles/` holds only tokens, mixins and the reset.
+- Folders appear with their first file, never in advance.
+- Different from the guide on purpose: SCSS Modules instead of Tailwind, our `fetch` client instead of axios.
 
 ## Next
 
@@ -51,7 +64,7 @@ Read this first at the start of every session. Update it at the end of each sess
 - **Merged:** order lookup and cancellation end to end (PR23): `GET` and `DELETE /orders/{orderId}`, idempotent `CANCEL`.
 - **Merged:** portfolio and order list for the UI (PR #24): `GET /api/portfolio`, `GET /api/orders` with a cursor, `CurrentUserProvider`, two dev users in `DevDataSeeder`.
 - **UI design:** done, see `docs/design/`.
-- **UI patch 1:** scaffold, user switcher, cash and positions, loading and server-down states.
+- **UI patch 1:** scaffold, user switcher, cash and positions, loading and server-down states; structure from the frontend guide.
 
 ## Open follow-ups
 
@@ -77,3 +90,4 @@ Read this first at the start of every session. Update it at the end of each sess
 - 2026-12-29: PR #23 cancellation reviewed; repeated, concurrent, foreign-order and partially filled cancels covered in `OrderControllerIT`.
 - 2026-12-31: PR #24 reviewed: portfolio, order pagination, `/api` prefix; `BaseIT.cleanUp` deletes matching commands first, which fixed orphan book entries between tests.
 - 2026-12-31: UI design finished in Claude Design (name Zvid, green theme, one screen and five states); UI patch 1 prepared.
+  2027-01-01: PR #26 reviewed: UI scaffold, portfolio screen; `InvalidResponseError` and `isRetryable` in `apiClient`, ESLint blocks relative imports between features.
