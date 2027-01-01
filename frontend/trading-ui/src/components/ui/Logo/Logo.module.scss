@@ -1,0 +1,10 @@
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.name {
+  font: 700 25px/1 var(--font-heading);
+  letter-spacing: -0.02em;
+}

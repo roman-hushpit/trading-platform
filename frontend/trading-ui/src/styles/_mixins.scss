@@ -1,0 +1,22 @@
+// Reusable groups of styles. This file produces no CSS until a mixin is included.
+
+/// A top-level block of the screen.
+@mixin panel {
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+/// The reset that every button needs before it gets its own look.
+@mixin button($radius: var(--radius-control)) {
+  height: 44px;
+  border: 0;
+  border-radius: $radius;
+  font-weight: 600;
+}
+
+/// Items on one line, pushed to the edges.
+@mixin spread-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}

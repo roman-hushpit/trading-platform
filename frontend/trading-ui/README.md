@@ -10,17 +10,18 @@ Web client for the **Trading Platform**: a paper-trading stock exchange. Traders
 
 ## Tech stack
 
-| Area         | Choice                                                      |
-| ------------ | ----------------------------------------------------------- |
-| Build        | Vite                                                        |
-| Language     | TypeScript (strict, `noUncheckedIndexedAccess`)             |
-| UI           | React 19                                                    |
-| Linting      | ESLint (typescript-eslint, react-hooks)                     |
-| Server state | <!-- TODO: e.g. TanStack Query, when added -->              |
-| Client state | <!-- TODO: e.g. Zustand, when added -->                     |
-| API client   | <!-- TODO: e.g. generated from the backend OpenAPI spec --> |
-| Charts       | <!-- TODO: e.g. Lightweight Charts -->                      |
-| Tests        | <!-- TODO: e.g. Vitest + Testing Library, Playwright -->    |
+| Area         | Choice                                                        |
+| ------------ | ------------------------------------------------------------- |
+| Build        | Vite                                                          |
+| Language     | TypeScript (strict, `noUncheckedIndexedAccess`)               |
+| UI           | React 19                                                      |
+| Linting      | ESLint (typescript-eslint, react-hooks)                       |
+| Server state | TanStack Query: cache, polling, retries                       |
+| Client state | React `useState`; no library until it is needed               |
+| API client   | `fetch` in `src/lib/apiClient.ts`, responses checked with zod |
+| Charts       | <!-- TODO: e.g. Lightweight Charts -->                        |
+| Styles       | SCSS Modules, colours as CSS variables in `src/styles`        |
+| Tests        | Vitest + Testing Library                                      |
 
 ---
 
@@ -50,14 +51,14 @@ The app runs on <http://localhost:5173>. During development, Vite proxies backen
 
 ## Scripts
 
-| Command                 | What it does                                       |
-| ----------------------- | -------------------------------------------------- |
-| `npm run dev`           | Start the dev server with hot reload               |
-| `npm run build`         | Type-check and build for production into `dist/`   |
-| `npm run preview`       | Serve the production build locally                 |
-| `npm run lint`          | Run ESLint                                         |
-| `npm run typecheck`     | Run the TypeScript compiler without emitting files |
-| <!-- TODO: npm test --> | <!-- TODO -->                                      |
+| Command             | What it does                                       |
+| ------------------- | -------------------------------------------------- |
+| `npm run dev`       | Start the dev server with hot reload               |
+| `npm run build`     | Type-check and build for production into `dist/`   |
+| `npm run preview`   | Serve the production build locally                 |
+| `npm run lint`      | Run ESLint                                         |
+| `npm run typecheck` | Run the TypeScript compiler without emitting files |
+| `npm test`          | Run the unit tests once                            |
 
 ---
 
@@ -65,20 +66,46 @@ The app runs on <http://localhost:5173>. During development, Vite proxies backen
 
 ```
 src/
-  main.tsx            entry point
-  App.tsx             root component
-  <!-- TODO: e.g. api/, features/orders/, features/order-book/, components/ -->
+  main.tsx              entry point: fonts, global styles, <App />
+  App.tsx               global setup around the pages
+  pages/                one folder per screen: puts features together, no business logic
+    TradingPage/
+  features/             one folder per domain, like a backend module
+    portfolio/
+      index.ts          public API of the feature
+      api/              response types, requests, pure functions over them
+      hooks/            usePortfolio
+      components/       one folder per component: .tsx, .module.scss, .test.tsx
+    users/              the dev user switcher (removed in Stage 3)
+  components/           shared components that know nothing about the business
+    ui/                 Logo, Skeleton
+    feedback/           ConnectionBanner
+  lib/                  setup and wrappers of technical things: apiClient
+  utils/                pure functions without React: format
+  styles/
+    _tokens.scss        colours, fonts, radii as CSS variables
+    _mixins.scss        reusable groups of styles
+    global.scss         reset and base styles, loaded once
+  test/                 test setup
 ```
 
-<!-- TODO: explain the folder convention you choose (by feature or by type) and why -->
+The structure follows [How to Structure a Scalable React Project (2026 Guide)](https://medium.com/@kasunnadeera100/how-to-structure-a-scalable-react-project-2026-guide-d533298dff24).
+
+- Dependencies go one way: `pages` → `features` → `components`, `lib`, `utils`. Features do not import each other. ESLint checks this.
+- A feature is imported only through its `index.ts`.
+- Code used by one feature stays in that feature; it moves to a shared folder when a second one needs it.
+- A test and the styles live next to the component.
+- Folders appear with their first file: `routes/` with the login page, `store/` when several features share UI state.
 
 ---
 
 ## Conventions
 
 - No `any`; external data is typed as `unknown` until it's checked.
-- Components never call `fetch` with a full URL; all backend calls go through <!-- TODO: the API layer -->.
-- <!-- TODO: naming, file layout, state rules -->
+- Components never call `fetch` with a full URL; all backend calls go through `src/lib/apiClient.ts`.
+- Amounts stay integers in minor units; only `src/utils/format.ts` turns them into text.
+- Components get data through props. Pages call the data hooks.
+- `Component.tsx` has its styles next to it in `Component.module.scss`.
 
 ---
 
@@ -86,7 +113,7 @@ src/
 
 | Screen                     | Status        |
 | -------------------------- | ------------- |
-| Backend health check       | Done          |
+| Cash and positions         | Done          |
 | Login                      | <!-- TODO --> |
 | Place order                | <!-- TODO --> |
 | My orders                  | <!-- TODO --> |
@@ -99,4 +126,4 @@ src/
 
 ## Testing
 
-<!-- TODO: how to run unit and end-to-end tests, and what each covers -->
+`npm test` runs unit and component tests; they replace `fetch` and do not need the backend.
