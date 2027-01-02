@@ -24,18 +24,9 @@ export function fetchPortfolio(userId: string, signal?: AbortSignal): Promise<Po
   return apiGet('/api/portfolio', { userId, signal, schema: portfolioSchema });
 }
 
-const NO_CASH: Position = {
-  assetCode: 'USD',
-  kind: 'CURRENCY',
-  scale: 2,
-  available: 0,
-  held: 0,
-  total: 0,
-};
-
-/** USD is always shown, even when it is zero. */
-export function cashOf(portfolio: Portfolio): Position {
-  return portfolio.positions.find((position) => position.assetCode === 'USD') ?? NO_CASH;
+/** One position per currency. A currency stays visible at zero: the account exists and can be used. */
+export function cashOf(portfolio: Portfolio): Position[] {
+  return portfolio.positions.filter((position) => position.kind === 'CURRENCY');
 }
 
 /** An empty security account stays after a full sale or a rejected BUY, so it is hidden. */

@@ -13,6 +13,14 @@ function renderPage() {
   );
 }
 
+/** No orders and no instruments; undefined for other requests. */
+function emptyResponse(url: string): Response | undefined {
+  if (url.startsWith('/api/orders')) {
+    return Response.json({ items: [], nextCursor: null, hasMore: false });
+  }
+  return url === '/api/instruments' ? Response.json([]) : undefined;
+}
+
 function portfolioJson(userId: string, usd: number, aapl: number) {
   return {
     userId,
@@ -25,7 +33,11 @@ function portfolioJson(userId: string, usd: number, aapl: number) {
 
 describe('TradingPage', () => {
   it('shows the balances of the selected user', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const empty = emptyResponse(String(url));
+      if (empty) {
+        return empty;
+      }
       const userId = new Headers(init?.headers).get('X-USER-ID') ?? '';
       const isFirst = userId === DEV_USERS[0].id;
       return Response.json(portfolioJson(userId, isFirst ? 10_000_000 : 5_000_000, 50));
@@ -49,7 +61,10 @@ describe('TradingPage', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Can’t reach the server');
 
-    fetchSpy.mockResolvedValue(Response.json(portfolioJson(DEV_USERS[0].id, 10_000_000, 50)));
+    fetchSpy.mockImplementation(
+      async (url) =>
+        emptyResponse(String(url)) ?? Response.json(portfolioJson(DEV_USERS[0].id, 10_000_000, 50)),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Retry now' }));
 
     expect(await screen.findByText('$100,000.00')).toBeInTheDocument();
@@ -59,23 +74,27 @@ describe('TradingPage', () => {
   it('shows the reason when the server refuses the request', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(Response.json({ detail: 'Unauthorized access' }, { status: 401 }));
+      .mockImplementation(async () =>
+        Response.json({ detail: 'Unauthorized access' }, { status: 401 }),
+      );
     renderPage();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Unauthorized access');
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    // One request each for the balances, the orders and the instruments, no retries.
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 
   it('says that the response is unexpected and does not retry when the contract is broken', async () => {
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValue(Response.json({ userId: DEV_USERS[0].id }));
+      .mockImplementation(async () => Response.json({ userId: DEV_USERS[0].id }));
     renderPage();
 
     const banner = await screen.findByRole('alert');
     expect(banner).toHaveTextContent('Unexpected response from the server');
     expect(banner).toHaveTextContent('/api/portfolio: unexpected positions');
     expect(banner).not.toHaveTextContent('Retrying');
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    // One request each for the balances, the orders and the instruments, no retries.
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 });

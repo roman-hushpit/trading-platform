@@ -21,6 +21,7 @@ Read this first at the start of every session. Update it at the end of each sess
 - One chat per PR or stage; long chats lose detail.
 - Deadlines are not a driver; understanding is.
 - Frontend: Claude writes most of the code in small PRs and explains structure, data flow and key concepts; Roman reviews for understanding, not for frontend mastery.
+- Frontend: explain new concepts before the code, not after: first a short plan with a Java analogy for each of them, then the code.
 
 ## Decisions for the UI stage
 
@@ -28,13 +29,19 @@ Read this first at the start of every session. Update it at the end of each sess
 - Current user: `CurrentUserProvider` interface. Now it reads the `X-USER-ID` header and accepts only the two seeded users (temporary, removed in Stage 3); in Stage 3 it reads `sub` from the JWT. Used only in controllers; services keep taking `PlatformUser` as a parameter.
 - New module `portfolio` (`portfolio → ledger`, never back): `GET /api/portfolio` for balances, no tables of its own. `ledger` owns balances and exposes them through a Java API.
 - Balances: read `USER` and `HOLD` in one query, never create accounts on `GET`; the API says `available` / `held` / `total`.
+- Module `instruments` (`GET /api/instruments`) depends only on `ledger`, never on `orders`. It returns tradable securities only, sorted by symbol.
+- The fee belongs to `orders`: `GET /api/orders/fee`.
 - Amounts are integers in minor units with `scale` next to them; only the UI formats them.
 - All REST endpoints live under `/api`, so they never clash with UI routes; ADRs omit the prefix.
 - Order list: `GET /api/orders?statuses=&limit=&cursor=`, newest first. `statuses` is a comma-separated list; without it all orders are returned. Pass `nextCursor` back as `cursor` with the same `statuses` while `hasMore` is true.
 - Order tabs: Active = `ACCEPTED`, `OPEN`, `PARTIALLY_FILLED`; Closed = `FILLED`, `CANCELLED`, `REJECTED`. No counters on the tabs: the API does not return totals.
+- In the UI a cancelled order stays "Cancelling…" until `GET /api/orders/{id}` shows that it is closed (10 seconds at most); then orders and balances refresh.
 - Cancel: `DELETE /api/orders/{id}` returns `202` (accepted, not cancelled yet), `204` (already cancelled) or `409` (filled or rejected).
 - Validation errors: `400` with `violations`, always a list of `field: message`.
-- The UI hides positions with `total = 0`, except USD: an empty security account stays after a rejected BUY or a full sale.
+- The UI finds cash by `kind = CURRENCY`, never by the code `USD`, and shows one balance per currency. It hides securities with `total = 0`: an empty security account stays after a rejected BUY or a full sale.
+- The platform is multicurrency: no hardcoded `USD` in the UI. An order takes its currency and scales from its instrument; `TradingPage` passes the instruments to the order list.
+- The order list waits while instruments are loading. If they fail, or a symbol is not in the list, the numbers are `n/a` and cancelling still works: reference data must not block it.
+- Instruments are cached for an hour (`staleTime`), not polled.
 - The platform is called Zvid in the UI. The repo and Java packages keep their names.
 - UI code comes as patches: Claude has no write access to the repo.
 - UI libraries: TanStack Query (server state), zod (response validation), SCSS Modules with colours as CSS variables in `src/styles/_tokens.scss`.
@@ -54,8 +61,7 @@ Follow this in every UI patch. It is based on [How to Structure a Scalable React
 
 ## Next
 
-1. UI patch 2: order list with cancel.
-2. UI patch 3: order form and the "orders by price" map. Open question: where the UI gets the list of tradable instruments, since `GET /api/portfolio` returns only what the user holds.
+1. UI patch 3: order form and the "orders by price" map. The form takes the instruments from `features/instruments` and shows the hold amount before submitting with `GET /api/orders/fee` (`{"feePerTrade": 100}`, minor units).
 
 ## Where we are
 
@@ -67,6 +73,8 @@ Follow this in every UI patch. It is based on [How to Structure a Scalable React
 - **UI design:** done, see `docs/design/`.
 - **Merged:** UI patch 1 (PR #26): scaffold, user switcher, cash and positions, loading and server-down states; structure from the frontend guide.
 - **Backend for UI patch 2:** status filter in `GET /api/orders` (`OrderSpecifications`, `findCursorPage`).
+- **Merged:** instruments and the fee for the UI (PR #29): `GET /api/instruments`, `GET /api/orders/fee`.
+- **UI patch 2 (PR #28):** order list with filters, "Load more" and cancel with a confirmation; currency and scales come from `GET /api/instruments`.
 
 ## Open follow-ups
 
@@ -81,6 +89,9 @@ Follow this in every UI patch. It is based on [How to Structure a Scalable React
 - [ ] Future: tradability (trading hours, halts, tick size) belongs to an `instruments` module, not `ledger`; split it out when the first of those rules appears.
 - [ ] When a broker arrives: tolerate redelivered `OrderRestedEvent` / `OrderCancelledEvent` by order status (they carry no trade id); revise ADR 0003 §12, which now treats any event for a terminal order as an invariant violation.
 - [ ] Later: reconcile `HOLD` balances with live orders (ADR 0003 §15); until then exact balances in `SettlementIT` cover holds.
+- [ ] `OrderServiceImpl` and `EventHandlerService` still hardcode `USD`. Take the currency from `instruments` and save it on the order. Then return it with the scales in `OrderDetails`: orders of an instrument that is no longer tradable show `n/a` in the UI until then.
+- [ ] When fees stop being constant: save the fee terms on the order at placement and use them in settlement. Otherwise the hold may not cover the fee.
+- [ ] When fees depend on the user or symbol: replace `GET /api/orders/fee` with `POST /api/orders/preview`, which returns the fee and the hold amount.
 - [ ] Stage 3 (Keycloak): delete `DevDataSeeder` and the header-based `CurrentUserProviderImpl`; users come from the realm file.
 - [ ] Later: index `orders.orders (user_id, id DESC)` for the order list, once there are many orders per user.
 
@@ -94,3 +105,6 @@ Follow this in every UI patch. It is based on [How to Structure a Scalable React
 - 2026-12-31: UI design finished in Claude Design (name Zvid, green theme, one screen and five states); UI patch 1 prepared.
 - 2027-01-01: PR #26 reviewed: UI scaffold, portfolio screen; `InvalidResponseError` and `isRetryable` in `apiClient`, ESLint blocks relative imports between features.
 - 2027-01-01: status filter for the order list reviewed; filter and cursor work in one query, an unknown status returns `400`.
+- 2027-01-01: UI patch 2 prepared: order list with cancel; polling rules moved to `lib/polling.ts`.
+- 2027-01-02: PR #29 merged: `instruments` module and the fee endpoint.
+- 2027-01-02: PR #28 reviewed and updated: `features/instruments` replaces the hardcoded units; a failed cancel no longer says "Try again" on a closed order.

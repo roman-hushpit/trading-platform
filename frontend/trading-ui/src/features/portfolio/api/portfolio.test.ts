@@ -1,28 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { cashOf, securitiesOf, type Position } from './portfolio';
 
-function position(assetCode: string, total: number): Position {
-  const isUsd = assetCode === 'USD';
+function position(kind: Position['kind'], assetCode: string, total: number): Position {
   return {
     assetCode,
-    kind: isUsd ? 'CURRENCY' : 'SECURITY',
-    scale: isUsd ? 2 : 0,
+    kind,
+    scale: kind === 'CURRENCY' ? 2 : 0,
     available: total,
     held: 0,
     total,
   };
 }
 
+const portfolio = {
+  userId: 'u',
+  positions: [
+    position('CURRENCY', 'EUR', 0),
+    position('CURRENCY', 'USD', 100),
+    position('SECURITY', 'AAPL', 50),
+    position('SECURITY', 'MSFT', 0),
+  ],
+};
+
 describe('portfolio', () => {
-  it('shows zero cash when the user has no USD account', () => {
-    expect(cashOf({ userId: 'u', positions: [] })).toMatchObject({ assetCode: 'USD', total: 0 });
+  it('keeps every currency, even an empty one', () => {
+    expect(cashOf(portfolio).map((p) => p.assetCode)).toEqual(['EUR', 'USD']);
   });
 
   it('keeps only securities that the user owns', () => {
-    const positions = [position('USD', 100), position('AAPL', 50), position('MSFT', 0)];
-
-    const codes = securitiesOf({ userId: 'u', positions }).map((p) => p.assetCode);
-
-    expect(codes).toEqual(['AAPL']);
+    expect(securitiesOf(portfolio).map((p) => p.assetCode)).toEqual(['AAPL']);
   });
 });

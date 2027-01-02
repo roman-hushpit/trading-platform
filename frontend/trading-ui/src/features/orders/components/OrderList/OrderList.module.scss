@@ -1,0 +1,73 @@
+@use '@/styles/mixins' as *;
+
+.panel {
+  @include panel;
+
+  min-width: 0;
+  padding: 14px 10px 10px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 0 8px 8px;
+}
+
+.title {
+  font: 600 16px/1.3 var(--font-heading);
+}
+
+.filters {
+  display: flex;
+  gap: 4px;
+}
+
+.filter,
+.more {
+  @include button($radius: 10px);
+
+  height: 36px;
+  padding: 0 14px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+
+  &[aria-pressed='true'] {
+    background: var(--text);
+    color: var(--bg);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+.more {
+  display: block;
+  margin: 10px auto 0;
+  background: var(--control);
+  color: var(--text);
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px;
+}
+
+.empty {
+  padding: 36px 16px 44px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0 0 6px;
+  color: var(--text);
+  font: 600 18px/1.3 var(--font-heading);
+}

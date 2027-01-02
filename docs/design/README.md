@@ -18,4 +18,7 @@ The design of the Zvid trading screen, made in Claude Design.
 - Dark green theme. Green is buy, orange is sell, yellow is money or shares on hold. These colours mean nothing else.
 - The order form is one row across the top. The price chart and the order book (Stage 2) take the place of the "orders by price" map without moving anything else.
 - When the server is down, old data stays visible but dimmed, with its time. Placing and cancelling are disabled.
+- Cancel asks for a confirmation inside the row (not on the canvas). `Keep` covers the `Cancel` button and has the focus, so a double click changes nothing.
+- Limit prices in the order list have a currency sign (not on the canvas), because orders can be in different currencies.
+- `n/a` stands for a number whose instrument is unknown: the instruments did not load, or the symbol is no longer tradable. Such an order can still be cancelled.
 - Colours live in `frontend/trading-ui/src/styles/_tokens.scss` as CSS variables.

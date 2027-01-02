@@ -18,6 +18,13 @@
   padding: 14px 20px;
 }
 
+/* minmax(0, …) lets the order table scroll inside its panel instead of stretching the page. */
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
 /* The data may be out of date: the server did not answer. */
 .stale {
   opacity: 0.62;

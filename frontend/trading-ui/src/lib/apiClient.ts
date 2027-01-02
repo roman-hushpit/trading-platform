@@ -45,29 +45,45 @@ export function isRetryable(error: Error): boolean {
   return !(error instanceof ApiError && error.isClientError);
 }
 
-interface GetOptions<T> {
-  userId: string;
-  schema: z.ZodType<T>;
+interface RequestOptions {
+  /** Leave it out when the response is the same for every user. */
+  userId?: string;
   signal?: AbortSignal;
 }
 
-/** Sends a GET as the given user and checks that the response matches the schema. */
+interface GetOptions<T> extends RequestOptions {
+  schema: z.ZodType<T>;
+}
+
+/** Sends a GET and checks that the response matches the schema. */
 export async function apiGet<T>(path: string, options: GetOptions<T>): Promise<T> {
-  const response = await fetch(path, {
-    headers: { 'X-USER-ID': options.userId },
-    signal: options.signal,
-  });
-
-  // Not every error has a JSON body: the Vite proxy sends an empty 500 when the backend is down.
-  const body: unknown = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new ApiError(response.status, body);
-  }
+  const body = await send('GET', path, options);
 
   const result = options.schema.safeParse(body);
   if (!result.success) {
     throw new InvalidResponseError(path, result.error);
   }
   return result.data;
+}
+
+/** Sends a DELETE. A successful response has no body to read. */
+export async function apiDelete(path: string, options: RequestOptions): Promise<void> {
+  await send('DELETE', path, options);
+}
+
+async function send(method: string, path: string, options: RequestOptions): Promise<unknown> {
+  const response = await fetch(path, {
+    method,
+    headers: options.userId === undefined ? {} : { 'X-USER-ID': options.userId },
+    signal: options.signal,
+  });
+
+  // No body is normal: 202 and 204 never have one, and the Vite proxy sends an empty 500
+  // when the backend is down. An apiGet without a body fails later, on the schema.
+  const body: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new ApiError(response.status, body);
+  }
+  return body;
 }
