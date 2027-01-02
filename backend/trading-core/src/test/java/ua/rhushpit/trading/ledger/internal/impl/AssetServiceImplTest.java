@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,11 +59,7 @@ class AssetServiceImplTest {
 
     @Test
     void shouldMapAssetDetails() {
-        AssetEntity entity = new AssetEntity();
-        entity.setCode(AAPL);
-        entity.setIsin("US0378331005");
-        entity.setKind(AssetKind.SECURITY);
-        entity.setScale(0);
+        AssetEntity entity = asset(AAPL, "US0378331005", AssetKind.SECURITY, 0);
         when(assetsRepository.findById(AAPL)).thenReturn(Optional.of(entity));
 
         AssetDetails details = service.getAssetDetails(AAPL);
@@ -71,9 +68,30 @@ class AssetServiceImplTest {
     }
 
     @Test
+    void shouldReturnAssetsOfEveryKind() {
+        List<AssetEntity> entities =
+                List.of(asset(USD, null, AssetKind.CURRENCY, 2), asset(AAPL, "US0378331005", AssetKind.SECURITY, 0));
+        when(assetsRepository.findAll()).thenReturn(entities);
+
+        assertThat(service.getAllAssets())
+                .containsExactlyInAnyOrder(
+                        new AssetDetails(USD, null, AssetKind.CURRENCY, 2),
+                        new AssetDetails(AAPL, "US0378331005", AssetKind.SECURITY, 0));
+    }
+
+    @Test
     void shouldThrowWhenAssetDoesNotExist() {
         when(assetsRepository.findById("XYZ")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getAssetDetails("XYZ")).isInstanceOf(AssetNotFoundException.class);
+    }
+
+    private AssetEntity asset(String code, String isin, AssetKind kind, int scale) {
+        AssetEntity entity = new AssetEntity();
+        entity.setCode(code);
+        entity.setIsin(isin);
+        entity.setKind(kind);
+        entity.setScale(scale);
+        return entity;
     }
 }
