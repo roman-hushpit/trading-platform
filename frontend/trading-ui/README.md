@@ -76,17 +76,19 @@ src/
       api/              response types, requests, pure functions over them
       hooks/            usePortfolio
       components/       one folder per component: .tsx, .module.scss, .test.tsx
+    instruments/        tradable instruments: currency and scales, cached for an hour
+    orders/             the order list: filters, pages, cancelling
     users/              the dev user switcher (removed in Stage 3)
   components/           shared components that know nothing about the business
     ui/                 Logo, Skeleton
     feedback/           ConnectionBanner
-  lib/                  setup and wrappers of technical things: apiClient
+  lib/                  setup and wrappers of technical things: apiClient, polling and retries
   utils/                pure functions without React: format
   styles/
     _tokens.scss        colours, fonts, radii as CSS variables
     _mixins.scss        reusable groups of styles
     global.scss         reset and base styles, loaded once
-  test/                 test setup
+  test/                 test setup, an in-memory fake backend
 ```
 
 The structure follows [How to Structure a Scalable React Project (2026 Guide)](https://medium.com/@kasunnadeera100/how-to-structure-a-scalable-react-project-2026-guide-d533298dff24).
@@ -104,6 +106,8 @@ The structure follows [How to Structure a Scalable React Project (2026 Guide)](h
 - No `any`; external data is typed as `unknown` until it's checked.
 - Components never call `fetch` with a full URL; all backend calls go through `src/lib/apiClient.ts`.
 - Amounts stay integers in minor units; only `src/utils/format.ts` turns them into text.
+- The currency and scales of an order come from its instrument, never from a constant. An unknown instrument shows `n/a`, not a raw number.
+- A feature that needs data of another feature declares the type it needs; the page passes the data in.
 - Components get data through props. Pages call the data hooks.
 - `Component.tsx` has its styles next to it in `Component.module.scss`.
 
@@ -116,7 +120,7 @@ The structure follows [How to Structure a Scalable React Project (2026 Guide)](h
 | Cash and positions         | Done          |
 | Login                      | <!-- TODO --> |
 | Place order                | <!-- TODO --> |
-| My orders                  | <!-- TODO --> |
+| My orders                  | Done          |
 | Order book                 | <!-- TODO --> |
 | Price chart                | <!-- TODO --> |
 | Portfolio and P&L          | <!-- TODO --> |

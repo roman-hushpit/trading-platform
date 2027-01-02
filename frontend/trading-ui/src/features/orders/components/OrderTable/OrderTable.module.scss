@@ -1,0 +1,86 @@
+// On a narrow screen the table scrolls sideways and the page stays in place.
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  // Widths come from <colgroup>, so a new status or a missing button does not move the columns.
+  table-layout: fixed;
+  font-size: 13px;
+
+  th,
+  td {
+    height: 46px;
+    padding: 0 10px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  thead th {
+    height: 32px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  tbody tr {
+    border-top: 1px solid var(--line);
+  }
+
+  tbody th {
+    font-weight: 600;
+  }
+
+  .number,
+  .action {
+    text-align: right;
+  }
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.buy {
+  color: var(--buy);
+  font-weight: 500;
+}
+
+.sell {
+  color: var(--sell);
+  font-weight: 500;
+}
+
+.filled {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.track {
+  width: 44px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--track);
+
+  // The same .buy and .sell as the text: the bar takes its colour from them.
+  div {
+    height: 100%;
+    background: currentcolor;
+    transition: width 0.3s;
+  }
+}
+
+.table .message {
+  padding: 4px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: normal;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { ApiError, apiGet, InvalidResponseError, isRetryable } from './apiClient';
+import { ApiError, apiDelete, apiGet, InvalidResponseError, isRetryable } from './apiClient';
 
 const options = { userId: 'user-1', schema: z.object({ value: z.number() }) };
 
@@ -17,6 +17,14 @@ describe('apiGet', () => {
       '/api/test',
       expect.objectContaining({ headers: { 'X-USER-ID': 'user-1' } }),
     );
+  });
+
+  it('sends no user id when there is none', async () => {
+    const fetchSpy = respondWith('{"value": 7}');
+
+    await apiGet('/api/test', { schema: options.schema });
+
+    expect(fetchSpy).toHaveBeenCalledWith('/api/test', expect.objectContaining({ headers: {} }));
   });
 
   it('turns a problem response into an ApiError', async () => {
@@ -46,6 +54,29 @@ describe('apiGet', () => {
 
     expect(error).toBeInstanceOf(InvalidResponseError);
     expect(error).toMatchObject({ message: '/api/test: unexpected value' });
+  });
+});
+
+describe('apiDelete', () => {
+  const user = { userId: 'user-1' };
+
+  it.each([202, 204])('accepts %i without a body', async (status) => {
+    const fetchSpy = respondWith(null, status);
+
+    await expect(apiDelete('/api/test/1', user)).resolves.toBeUndefined();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/test/1',
+      expect.objectContaining({ method: 'DELETE', headers: { 'X-USER-ID': 'user-1' } }),
+    );
+  });
+
+  it('keeps the reason of a refusal', async () => {
+    respondWith('{"detail": "Order is already filled"}', 409);
+
+    await expect(apiDelete('/api/test/1', user)).rejects.toMatchObject({
+      message: 'Order is already filled',
+      status: 409,
+    });
   });
 });
 
